@@ -384,6 +384,12 @@ export function MapView({ finds }: MapViewProps) {
   const [trackError, setTrackError] = useState<string | null>(null);
   const [zoneAlert, setZoneAlert] = useState<string | null>(null);
   const [aligning, setAligning] = useState(false);
+  const alignBaseRef = useRef({ lat: 0, lon: 0 });
+  const alignStepDeg = 0.002; // one slider step ~ 220 m in latitude
+  useEffect(() => {
+    if (aligning && oldMap) alignBaseRef.current = { lat: oldMap.lat, lon: oldMap.lon };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [aligning]);
   const [openPanel, setOpenPanel] = useState<'offline' | 'historical' | 'layers' | 'zones' | 'car' | null>(null);
   const [barCollapsed, setBarCollapsed] = useState(false);
   const [hud, setHud] = useState<{ place: string; alt: number } | null>(null);
@@ -853,6 +859,34 @@ export function MapView({ finds }: MapViewProps) {
                   onChange={(e) => setOldMap({ ...oldMap, opacity: Number(e.target.value) / 100 })}
                   className="w-full accent-gold-500"
                   aria-label={t('map.opacityLabel')}
+                />
+              </label>
+            </div>
+            <div className="mt-2 flex items-center gap-3">
+              <label className="flex-1">
+                <span className="text-[9px] font-black uppercase tracking-wide text-gold-400">{t('map.posH')}</span>
+                <input
+                  type="range"
+                  min={-50}
+                  max={50}
+                  step={1}
+                  value={Math.round((oldMap.lon - alignBaseRef.current.lon) / alignStepDeg)}
+                  onChange={(e) => setOldMap({ ...oldMap, lon: alignBaseRef.current.lon + Number(e.target.value) * alignStepDeg })}
+                  className="w-full accent-gold-500"
+                  aria-label={t('map.posH')}
+                />
+              </label>
+              <label className="flex-1">
+                <span className="text-[9px] font-black uppercase tracking-wide text-gold-400">{t('map.posV')}</span>
+                <input
+                  type="range"
+                  min={-50}
+                  max={50}
+                  step={1}
+                  value={Math.round((oldMap.lat - alignBaseRef.current.lat) / alignStepDeg)}
+                  onChange={(e) => setOldMap({ ...oldMap, lat: alignBaseRef.current.lat + Number(e.target.value) * alignStepDeg })}
+                  className="w-full accent-gold-500"
+                  aria-label={t('map.posV')}
                 />
               </label>
             </div>
