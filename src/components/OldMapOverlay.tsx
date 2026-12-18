@@ -175,18 +175,22 @@ interface OldMapPanelProps {
     scale: string;
     dragHint: string;
   };
+  aligning?: boolean;
+  onAlignChange?: (on: boolean) => void;
   onPick: (file: File) => void;
   onChange: (next: OldMapLayer) => void;
   onRemove: () => void;
 }
 
-export function OldMapPanel({ layer, labels, onPick, onChange, onRemove }: OldMapPanelProps) {
+export function OldMapPanel({ layer, labels, aligning: aligningProp, onAlignChange, onPick, onChange, onRemove }: OldMapPanelProps) {
   const [showHelp, setShowHelp] = useState(false);
-  const [aligning, setAligning] = useState(false);
+  const [aligningState, setAligningState] = useState(false);
+  const aligning = aligningProp ?? aligningState;
   const fileRef = useRef<HTMLInputElement>(null);
 
   const setAlign = (on: boolean) => {
-    setAligning(on);
+    setAligningState(on);
+    onAlignChange?.(on);
     window.dispatchEvent(new CustomEvent('oldmap-align', { detail: on }));
   };
 

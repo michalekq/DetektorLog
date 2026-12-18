@@ -76,6 +76,18 @@ body {
   animation: pulse-dot 1s ease-in-out infinite;
 }
 
+/* Expanding ring around the live GPS position marker */
+@keyframes pulse-ring {
+  0% {
+    transform: scale(0.6);
+    opacity: 0.9;
+  }
+  100% {
+    transform: scale(1.6);
+    opacity: 0;
+  }
+}
+
 /* Track path drawn on the map */
 .gps-track {
   stroke: #d4af37;

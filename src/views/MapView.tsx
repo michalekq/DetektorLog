@@ -280,11 +280,11 @@ function CarMarker({ lat, lon }: { lat: number; lon: number }) {
 function MyPositionMarker({ lat, lon }: { lat: number; lon: number }) {
   const icon = L.divIcon({
     className: '',
-    html: '<div style="width:16px;height:16px;border-radius:50%;background:#3b82f6;border:3px solid #fff;box-shadow:0 0 8px rgba(59,130,246,0.7)"></div>',
-    iconSize: [16, 16],
-    iconAnchor: [8, 8],
+    html: '<div style="position:relative;width:24px;height:24px"><div style="position:absolute;inset:0;border-radius:50%;background:rgba(59,130,246,0.45);animation:pulse-ring 1.6s ease-out infinite"></div><div style="position:absolute;inset:5px;border-radius:50%;background:#3b82f6;border:3px solid #fff;box-shadow:0 0 10px rgba(59,130,246,0.9)"></div></div>',
+    iconSize: [24, 24],
+    iconAnchor: [12, 12],
   });
-  return <Marker position={[lat, lon]} icon={icon} />;
+  return <Marker position={[lat, lon]} icon={icon} zIndexOffset={1000} />;
 }
 
 /** Small round gold compass disc for the top HUD (points to the car). */
@@ -383,6 +383,7 @@ export function MapView({ finds }: MapViewProps) {
   const [trackPoints, setTrackPoints] = useState<{ lat: number; lon: number }[]>([]);
   const [trackError, setTrackError] = useState<string | null>(null);
   const [zoneAlert, setZoneAlert] = useState<string | null>(null);
+  const [aligning, setAligning] = useState(false);
   const [openPanel, setOpenPanel] = useState<'offline' | 'historical' | 'layers' | 'zones' | 'car' | null>(null);
   const [barCollapsed, setBarCollapsed] = useState(false);
   const [hud, setHud] = useState<{ place: string; alt: number } | null>(null);
@@ -394,11 +395,14 @@ export function MapView({ finds }: MapViewProps) {
   const gpsHeading = useGpsHeading(car ? myPos : null);
   const heading = sensorHeading ?? gpsHeading;
 
-  const distanceToCar = car && myPos ? getDistance(myPos, car) : null;
-  const bearingToCar = car && myPos ? getBearing(myPos, car) : null;
-
   const [viewCenter, setViewCenter] = useState<{ lat: number; lon: number } | null>(null);
+  const [gpsPos, setGpsPos] = useState<{ lat: number; lon: number } | null>(null);
   const { zones: overpassZones, status: zonesFetchStatus } = useOverpassZones(viewCenter);
+
+  const livePos = gpsPos ?? myPos;
+
+  const distanceToCar = car && livePos ? getDistance(livePos, car) : null;
+  const bearingToCar = car && livePos ? getBearing(livePos, car) : null;
 
   const activeZones = useMemo(
     () => overpassZones.filter((z) => !mutedZones.includes(`${z.lat},${z.lon}`)),
@@ -420,6 +424,15 @@ export function MapView({ finds }: MapViewProps) {
     setZoneAlert(`${t('map.zoneNear')}: ${zone.name}`);
     window.setTimeout(() => setZoneAlert(null), 6000);
   });
+
+  // Proximity warning when the GPS position is within 200 m of any active zone.
+  const nearZone = useMemo(() => {
+    if (!livePos) return null;
+    for (const z of activeZones) {
+      if (getDistance(livePos, z) < 200) return z;
+    }
+    return null;
+  }, [livePos, activeZones]);
 
   const guardPro = (allowed: boolean, reason: string, fn: () => void) => {
     if (!allowed) {
@@ -487,11 +500,16 @@ export function MapView({ finds }: MapViewProps) {
   }, []);
 
   const locateMe = async () => {
+    if (livePos) {
+      setTarget({ lat: livePos.lat, lon: livePos.lon });
+      return;
+    }
     setLocating(true);
     setLocateError(null);
     try {
       const pos = await getCurrentPosition();
       setTarget({ lat: pos.lat, lon: pos.lon });
+      setGpsPos({ lat: pos.lat, lon: pos.lon });
     } catch (e) {
       setLocateError(e instanceof Error ? e.message : 'Błąd lokalizacji.');
     } finally {
@@ -562,6 +580,17 @@ export function MapView({ finds }: MapViewProps) {
       aspect: 1.4,
     });
   };
+
+  // Live GPS position marker, updated on the move (independent of car tracking).
+  useEffect(() => {
+    if (!('geolocation' in navigator)) return;
+    const watch = navigator.geolocation.watchPosition(
+      (pos) => setGpsPos({ lat: pos.coords.latitude, lon: pos.coords.longitude }),
+      () => undefined,
+      { enableHighAccuracy: true, maximumAge: 3000 }
+    );
+    return () => navigator.geolocation.clearWatch(watch);
+  }, []);
 
   // HUD: reverse-geocode GPS position + altitude
   useEffect(() => {
@@ -671,7 +700,7 @@ export function MapView({ finds }: MapViewProps) {
         />
         <ZoneMarkers zones={activeZones} onPick={setSheetZone} />
         {car && <CarMarker lat={car.lat} lon={car.lon} />}
-        {myPos && <MyPositionMarker lat={myPos.lat} lon={myPos.lon} />}
+        {livePos && <MyPositionMarker lat={livePos.lat} lon={livePos.lon} />}
         {withCoords.map((f) => (
           <Marker key={f.id} position={[f.lat!, f.lon!]} icon={makePin(f.category === 'Moneta' || f.category === 'Biżuteria')}>
             <Popup>
@@ -793,8 +822,53 @@ export function MapView({ finds }: MapViewProps) {
         </button>
       </div>
 
+      {/* Compact align bar (replaces the big panel during old-map alignment) */}
+      {aligning && oldMap && (
+        <div className="absolute inset-x-3 bottom-[92px] z-[630]">
+          <div className={`rounded-2xl border ${GLASS} p-3 shadow-xl shadow-black/60`}>
+            <div className="flex items-center gap-3">
+              <label className="flex-1">
+                <span className="text-[9px] font-black uppercase tracking-wide text-gold-400">{t('map.scale')}</span>
+                <input
+                  type="range"
+                  min={-10}
+                  max={1000}
+                  step={5}
+                  value={Math.min(1000, Math.max(-10, Math.round((oldMap.sizeDeg / BASE_SIZE_DEG - 1) * 100)))}
+                  onChange={(e) => {
+                    const scale = Number(e.target.value);
+                    setOldMap({ ...oldMap, sizeDeg: BASE_SIZE_DEG * (1 + scale / 100) });
+                  }}
+                  className="w-full accent-gold-500"
+                  aria-label={t('map.scale')}
+                />
+              </label>
+              <label className="flex-1">
+                <span className="text-[9px] font-black uppercase tracking-wide text-gold-400">{t('map.opacityLabel')}</span>
+                <input
+                  type="range"
+                  min={0}
+                  max={100}
+                  value={Math.round(oldMap.opacity * 100)}
+                  onChange={(e) => setOldMap({ ...oldMap, opacity: Number(e.target.value) / 100 })}
+                  className="w-full accent-gold-500"
+                  aria-label={t('map.opacityLabel')}
+                />
+              </label>
+            </div>
+            <button
+              type="button"
+              onClick={() => setAligning(false)}
+              className="mt-2 w-full rounded-lg border border-gold-500 bg-gold-500/20 py-2 text-[11px] font-extrabold text-gold-300 transition active:scale-95"
+            >
+              {t('map.alignOff')}
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Action popovers (left of the bar) */}
-      {openPanel && (
+      {openPanel && !aligning && (
         <div className="absolute right-[76px] top-1/2 z-[610] -translate-y-1/2">
           <ActionPanel title={panelTitles[openPanel]} onClose={() => setOpenPanel(null)}>
             {openPanel === 'offline' && (
@@ -860,7 +934,9 @@ export function MapView({ finds }: MapViewProps) {
                 }}
                 onPick={handleOldMapPick}
                 onChange={setOldMap}
-                onRemove={() => setOldMap(null)}
+                onRemove={() => { setOldMap(null); setAligning(false); }}
+                aligning={aligning}
+                onAlignChange={setAligning}
               />
             )}
             {openPanel === 'layers' && (
@@ -1021,10 +1097,10 @@ export function MapView({ finds }: MapViewProps) {
         </div>
       )}
 
-      {/* Zone alert toast */}
-      {zoneAlert && (
-        <div className="absolute inset-x-3 top-[110px] z-[620] rounded-xl border border-red-500/60 bg-red-500/15 px-3.5 py-2.5 text-sm font-bold text-red-300 backdrop-blur">
-          {zoneAlert}
+      {/* Zone alert toast + proximity warning banner */}
+      {(zoneAlert || nearZone) && (
+        <div className="absolute inset-x-3 top-[110px] z-[620] rounded-xl border border-red-500/60 bg-red-500/20 px-3.5 py-2.5 text-sm font-bold text-red-200 backdrop-blur">
+          {zoneAlert ?? `${t('map.zoneNear')}: ${nearZone!.name}`}
         </div>
       )}
 

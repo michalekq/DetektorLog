@@ -93,7 +93,10 @@ export interface RestrictedZone {
   type: ZoneType;
 }
 
-const OVERPASS_URL = 'https://overpass-api.de/api/interpreter';
+const OVERPASS_URLS = [
+  'https://overpass-api.de/api/interpreter',
+  'https://overpass.kumi.systems/api/interpreter',
+];
 
 interface OverpassElement {
   lat?: number;
@@ -104,8 +107,8 @@ interface OverpassElement {
 
 function classifyZone(tags: Record<string, string>): ZoneType {
   if (tags.boundary === 'protected_area') return 'protected';
-  if (tags.site_type === 'fortification') return 'fortification';
-  if (tags.site_type === 'tumulus') return 'tumulus';
+  if (tags.site_type === 'fortification' || tags.site_type === 'tumulus') return 'fortification';
+  if (tags.historic === 'castle' || tags.historic === 'fort') return 'fortification';
   if (tags.historic === 'archaeological_site') return 'archaeological';
   return 'heritage';
 }
@@ -116,7 +119,7 @@ function classifyZone(tags: Record<string, string>): ZoneType {
  */
 export function useOverpassZones(
   center: { lat: number; lon: number } | null,
-  radiusM = 15000
+  radiusM = 20000
 ): { zones: RestrictedZone[]; status: 'idle' | 'loading' | 'ready' | 'error' } {
   const [zones, setZones] = useState<RestrictedZone[]>([]);
   const [status, setStatus] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
@@ -131,22 +134,30 @@ export function useOverpassZones(
       setStatus('loading');
       const around = `(around:${radiusM},${center.lat.toFixed(5)},${center.lon.toFixed(5)})`;
       const query = `[out:json][timeout:25];(
-        node["historic"="archaeological_site"]${around};
-        way["historic"="archaeological_site"]${around};
-        node["site_type"~"^(fortification|tumulus)$"]${around};
-        way["site_type"~"^(fortification|tumulus)$"]${around};
+        node["historic"~"^(archaeological_site|castle|fort)$"]${around};
+        way["historic"~"^(archaeological_site|castle|fort)$"]${around};
         node["heritage"]${around};
         way["heritage"]${around};
         relation["boundary"="protected_area"]${around};
       );out center tags;`;
       try {
-        const res = await fetch(OVERPASS_URL, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-          body: `data=${encodeURIComponent(query)}`,
-        });
-        if (!res.ok) throw new Error(`overpass ${res.status}`);
-        const data = (await res.json()) as { elements?: OverpassElement[] };
+        let data: { elements?: OverpassElement[] } | null = null;
+        for (const url of OVERPASS_URLS) {
+          try {
+            const res = await fetch(url, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+              body: `data=${encodeURIComponent(query)}`,
+            });
+            if (res.ok) {
+              data = (await res.json()) as { elements?: OverpassElement[] };
+              break;
+            }
+          } catch {
+            // try next mirror
+          }
+        }
+        if (!data) throw new Error('overpass unavailable');
         const seen = new Set<string>();
         const out: RestrictedZone[] = [];
         for (const el of data.elements ?? []) {
