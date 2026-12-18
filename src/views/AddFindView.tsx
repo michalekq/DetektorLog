@@ -22,6 +22,7 @@ import { getCurrentPosition, type GeoPosition } from '@/lib/geo';
 import { FieldWidget, PrivacyLock } from '@/components/TopBar';
 import { VdiSlider } from '@/components/VdiSlider';
 import { SpeechDictation } from '@/components/SpeechDictation';
+import { VideoRecorder } from '@/components/VideoRecorder';
 import { useLicense } from '@/lib/useLicense';
 import { useSettings } from '@/lib/i18n';
 import {
@@ -32,8 +33,6 @@ import {
   saveActiveGearId,
   type Gear,
 } from '@/lib/gear';
-
-const MAX_VIDEO_S = 60;
 
 interface AddFindViewProps {
   onAdd: (item: FindItem) => void;
@@ -47,7 +46,7 @@ function newId() {
 
 export function AddFindView({ onAdd, photosUsed, photoLimit }: AddFindViewProps) {
   const { t, lang } = useSettings();
-  const { openPricing } = useLicense();
+  const { openPricing, hasFeature } = useLicense();
   const quotaFull = photoLimit != null && photosUsed >= photoLimit;
 
   const [name, setName] = useState('');
@@ -59,6 +58,7 @@ export function AddFindView({ onAdd, photosUsed, photoLimit }: AddFindViewProps)
   const [photoId, setPhotoId] = useState<string | undefined>();
   const [audioId, setAudioId] = useState<string | undefined>();
   const [audioSeconds, setAudioSeconds] = useState<number | undefined>();
+  const [videoId, setVideoId] = useState<string | undefined>();
   const [gps, setGps] = useState<GeoPosition | null>(null);
   const [gearList, setGearList] = useState<Gear[]>(() => loadGear());
   const [gearId, setGearId] = useState<string | undefined>(() => loadActiveGearId() ?? undefined);
@@ -109,6 +109,7 @@ export function AddFindView({ onAdd, photosUsed, photoLimit }: AddFindViewProps)
     setPhotoId(undefined);
     setAudioId(undefined);
     setAudioSeconds(undefined);
+    setVideoId(undefined);
     setGps(null);
   };
 
@@ -135,6 +136,7 @@ export function AddFindView({ onAdd, photosUsed, photoLimit }: AddFindViewProps)
       photoId,
       audioId,
       audioDuration: audioSeconds,
+      videoId,
       lat: gps?.lat,
       lon: gps?.lon,
       gearId,
@@ -234,6 +236,30 @@ export function AddFindView({ onAdd, photosUsed, photoLimit }: AddFindViewProps)
           onChange={(e) => e.target.files?.[0] && handlePhoto(e.target.files[0])}
         />
       </section>
+
+      <VideoRecorder
+        videoId={videoId}
+        labels={{
+          title: t('add.video'),
+          record: t('add.recordVideo'),
+          gallery: t('add.videoGallery'),
+          start: t('add.videoStart'),
+          stop: t('add.videoStop'),
+          recording: t('add.videoRecording'),
+          remove: t('col.delete'),
+          unsupported: t('add.videoError'),
+          saved: t('add.videoSaved'),
+        }}
+        onChange={setVideoId}
+        onError={setError}
+        onRequestAccess={() => {
+          if (!hasFeature('video')) {
+            openPricing(t('add.videoPro'));
+            return false;
+          }
+          return true;
+        }}
+      />
 
       {/* Voice note — live speech-to-text, appended to the note field */}
       <section className="space-y-3 rounded-2xl border border-ink-600/60 bg-ink-800/70 p-4 backdrop-blur">

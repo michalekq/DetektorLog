@@ -18,8 +18,7 @@ import { AuthProvider, useAuth } from '@/lib/auth';
 import { syncSubscription } from '@/lib/syncSubscription';
 import { NightModeToggle } from '@/components/TopBar';
 import { PricingSheet } from '@/components/PricingSheet';
-import { WelcomeGate, SplashGate } from '@/components/WelcomeGate';
-import { legalAccepted } from '@/components/LegalGate';
+import { WelcomeGate, SplashGate, hasLaunched } from '@/components/WelcomeGate';
 import { AddFindView } from '@/views/AddFindView';
 import { CollectionView } from '@/views/CollectionView';
 import { MapView } from '@/views/MapView';
@@ -41,7 +40,7 @@ function Shell() {
   const { t } = useSettings();
   const { openPricing, plan } = useLicense();
   const { userId, email, ready } = useAuth();
-  const [legalOk, setLegalOk] = useState(legalAccepted);
+  const [firstLaunch, setFirstLaunch] = useState(() => !hasLaunched());
   const [entered, setEntered] = useState(false);
   const [tab, setTab] = useState<Tab>('collection');
   const [finds, setFinds] = useState<FindItem[]>(loadInitialFinds);
@@ -147,10 +146,17 @@ function Shell() {
       </nav>
 
       <PricingSheet />
-      {!entered && (
-        <SplashGate onStart={() => setEntered(true)} />
-      )}
-      {!legalOk && <WelcomeGate onAccepted={() => setLegalOk(true)} />}
+      {!entered &&
+        (firstLaunch ? (
+          <WelcomeGate
+            onAccepted={() => {
+              setFirstLaunch(false);
+              setEntered(true);
+            }}
+          />
+        ) : (
+          <SplashGate onStart={() => setEntered(true)} />
+        ))}
     </div>
   );
 }

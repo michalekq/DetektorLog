@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useMap } from 'react-leaflet';
 import L from 'leaflet';
-import { Move, Trash2 } from 'lucide-react';
+import { Hand, Trash2 } from 'lucide-react';
 
 export interface OldMapLayer {
   imageUrl: string;
@@ -14,10 +14,16 @@ export interface OldMapLayer {
   aspect: number; // width / height
 }
 
-/** Base height (deg) of a freshly uploaded map; the scale slider divides this. */
+/** Base height (deg) of a freshly uploaded map at 0% scale. */
 export const BASE_SIZE_DEG = 0.02;
 
-export function OldMapOverlay({ layer }: { layer: OldMapLayer }) {
+export function OldMapOverlay({
+  layer,
+  onChange,
+}: {
+  layer: OldMapLayer;
+  onChange: (next: OldMapLayer) => void;
+}) {
   const map = useMap();
   const overlayRef = useRef<L.ImageOverlay | null>(null);
   const aspectRef = useRef(layer.aspect);
@@ -122,6 +128,7 @@ export function OldMapOverlay({ layer }: { layer: OldMapLayer }) {
     };
     const onEnd = () => {
       lastCenter = null;
+      if (active) onChange(layerRef.current);
     };
 
     const setAlign = (e: Event) => {
@@ -144,7 +151,7 @@ export function OldMapOverlay({ layer }: { layer: OldMapLayer }) {
       mapEl.removeEventListener('touchcancel', onEnd);
       map.dragging.enable();
     };
-  }, [map]);
+  }, [map, onChange]);
 
   return null;
 }
@@ -235,7 +242,7 @@ export function OldMapPanel({ layer, labels, onPick, onChange, onRemove }: OldMa
                 : 'border-ink-600 bg-ink-700 text-neutral-200'
             }`}
           >
-            <Move className="h-3.5 w-3.5" />
+            <Hand className="h-3.5 w-3.5" />
             {aligning ? labels.alignOff : labels.align}
           </button>
           {aligning && <p className="text-[11px] leading-snug text-neutral-400">{labels.dragHint}</p>}
@@ -262,22 +269,22 @@ export function OldMapPanel({ layer, labels, onPick, onChange, onRemove }: OldMa
             <div className="mb-1 flex items-baseline justify-between">
               <span className="text-xs font-medium text-neutral-300">{labels.scale}</span>
               <span className="font-mono text-sm font-bold text-gold-400">
-                {Math.round((BASE_SIZE_DEG / layer.sizeDeg) * 100)}%
+                {Math.round((layer.sizeDeg / BASE_SIZE_DEG - 1) * 100)}%
               </span>
             </div>
             <input
               type="range"
-              min={10}
+              min={-10}
               max={1000}
               step={5}
-              value={Math.min(1000, Math.max(10, Math.round((BASE_SIZE_DEG / layer.sizeDeg) * 100)))}
+              value={Math.min(1000, Math.max(-10, Math.round((layer.sizeDeg / BASE_SIZE_DEG - 1) * 100)))}
               onChange={(e) => {
-                const scalePct = Number(e.target.value) / 100;
-                const sizeDeg = Math.min(BASE_SIZE_DEG / 0.1, Math.max(BASE_SIZE_DEG / 10, BASE_SIZE_DEG / scalePct));
+                const scale = Number(e.target.value);
+                const sizeDeg = BASE_SIZE_DEG * (1 + scale / 100);
                 onChange({ ...layer, sizeDeg });
               }}
               className="w-full accent-gold-500"
-              aria-label={`${labels.scale}: 10–1000%`}
+              aria-label={`${labels.scale}: -10–1000%`}
             />
           </label>
 

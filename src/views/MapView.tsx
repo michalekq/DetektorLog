@@ -821,7 +821,7 @@ export function MapView({ finds }: MapViewProps) {
               </Popup>
             </Marker>
           ))}
-          {oldMap && <OldMapOverlay layer={oldMap} />}
+          {oldMap && <OldMapOverlay layer={oldMap} onChange={setOldMap} />}
         </MapContainer>
 
         <button

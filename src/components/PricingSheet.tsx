@@ -247,6 +247,8 @@ export function PricingSheet() {
               ['price.offlineDl', '✓ / ✓ / ✓'],
               ['price.collection', '✓ / ✓ / ✓'],
               ['add.voice', '✓ / ✓ / ✓'],
+              ['price.backup', '✓ / ✓ / ✓'],
+              ['price.stats', '✓ / ✓ / ✓'],
               ['add.video', '— / ✓ / ✓'],
               ['col.postcard', '— / ✓ / ✓'],
               ['map.track', '— / ✓ / ✓'],
@@ -258,7 +260,9 @@ export function PricingSheet() {
           ).map(([labelKey, avail]) => (
             <li key={labelKey} className="flex items-center justify-between gap-2 text-[11px]">
               <span className="min-w-0 truncate text-neutral-300">{t(labelKey)}</span>
-              <span className="shrink-0 font-mono font-bold text-gold-400">{avail}</span>
+              <span className={`shrink-0 font-mono font-bold ${avail.includes('✓') ? 'text-moss-500' : 'text-gold-400'}`}>
+                {avail}
+              </span>
             </li>
           ))}
         </ul>
