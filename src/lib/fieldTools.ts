@@ -10,6 +10,9 @@ export const GUGIK_LAYERS = 'dzialki,numery_dzialek';
 /** GDOŚ protected areas (national parks + nature reserves) WMS. */
 export const GDOS_WMS_URL = 'https://wms.gdos.gov.pl/geoserver/gdos_int/wms';
 export const GDOS_LAYERS = 'gdos_int:ParkiNarodowe,gdos_int:Rezerwaty';
+/** Official Geoportal shaded relief WMS for LiDAR/NMT terrain shading. */
+export const LIDAR_WMS_URL = 'https://mapy.geoportal.gov.pl/wss/service/PZGIK/NMT/GRID1/WMS/ShadedRelief';
+export const LIDAR_LAYERS = 'Raster';
 
 export type LayerStatus = 'loading' | 'loaded' | 'error';
 

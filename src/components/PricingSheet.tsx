@@ -161,8 +161,8 @@ export function PricingSheet() {
             {t('price.testPanelTitle')}
           </p>
           <p className="mt-0.5 text-[11px] text-neutral-500">{t('price.testPanelDesc')}</p>
-          <div className="mt-2 grid grid-cols-5 gap-1.5">
-            {(['free', 'start', 'pro1', 'pro', 'proplus'] as PlanId[]).map((p) => (
+          <div className="mt-2 grid grid-cols-4 gap-1.5">
+            {(['free', 'start', 'pro', 'proplus'] as PlanId[]).map((p) => (
               <button
                 key={p}
                 type="button"
@@ -255,6 +255,7 @@ export function PricingSheet() {
               ['map.cadastral', '— / ✓ / ✓'],
               ['map.zones', '— / ✓ / ✓'],
               ['map.historical', '— / — / ✓'],
+              ['map.lidar', '— / — / ✓'],
               ['tools.title', '— / — / ✓'],
             ] as const
           ).map(([labelKey, avail]) => (

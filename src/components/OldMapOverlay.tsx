@@ -52,7 +52,7 @@ export function OldMapOverlay({
       const overlay = L.imageOverlay(layer.imageUrl, bounds, {
         opacity: cur.opacity,
         className: 'map-overlay-layer',
-        interactive: false,
+        interactive: true,
       }).addTo(map);
       overlayRef.current = overlay;
     };
@@ -113,6 +113,8 @@ export function OldMapOverlay({
 
     const onStart = (e: TouchEvent) => {
       if (!active || e.touches.length !== 1) return;
+      const overlayElement = overlayRef.current?.getElement();
+      if (overlayElement && e.target !== overlayElement && !overlayElement.contains(e.target as Node)) return;
       e.preventDefault();
       lastCenter = centerOf(Array.from(e.touches));
     };
@@ -140,6 +142,7 @@ export function OldMapOverlay({
 
     window.addEventListener('oldmap-align', setAlign);
     mapEl.addEventListener('touchstart', onStart, { passive: false });
+    mapEl.classList.toggle('old-map-aligning', active);
     mapEl.addEventListener('touchmove', onMove, { passive: false });
     mapEl.addEventListener('touchend', onEnd);
     mapEl.addEventListener('touchcancel', onEnd);
@@ -150,6 +153,7 @@ export function OldMapOverlay({
       mapEl.removeEventListener('touchend', onEnd);
       mapEl.removeEventListener('touchcancel', onEnd);
       map.dragging.enable();
+      mapEl.classList.remove('old-map-aligning');
     };
   }, [map, onChange]);
 

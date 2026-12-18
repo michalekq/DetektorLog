@@ -21,10 +21,6 @@ const pl: Dict = {
   'plan.unlock': 'Odblokuj PRO',
   'plan.start.name': 'START',
   'plan.start.period': '1 miesiąc',
-  'plan.pro1.name': 'PRO',
-  'plan.pro1.period': '1 miesiąc',
-  'plan.pro1.desc':
-    '30 zdjęć miesięcznie. Wszystko z START + wideo, pocztówki na FB, ślad GPS, działki ewidencyjne GUGiK i alerty stref zakazanych.',
   'plan.pro.name': 'PRO',
   'plan.pro.period': '3 miesiące',
   'plan.proplus.name': 'PRO+',
@@ -33,8 +29,6 @@ const pl: Dict = {
     '30 zdjęć miesięcznie • notatka głosowa do 60 s • podstawowa mapa • powrót do auta z kompasem • pobieranie mapy offline • przeglądanie kolekcji bez limitu',
   'plan.pro.desc':
     '90 zdjęć na 3 miesiące. Wszystko z START + wideo, pocztówki na FB, ślad GPS, działki ewidencyjne GUGiK i alerty stref zakazanych.',
-  'plan.proplus.desc':
-    '200 zdjęć na 6 miesięcy. Pełny dostęp: stare mapy z suwakiem i przesuwaniem palcem, pełne Narzędzia (WKZ, zgody) i wszystkie funkcje PRO.',
   'plan.current': 'Aktywny pakiet',
   'plan.testPanel': 'Panel testowy – zmień pakiet',
   'plan.photoQuota': 'Zdjęcia w tym okresie',
@@ -388,6 +382,27 @@ const pl: Dict = {
   'welcome.start': 'Zaczynamy',
   'welcome.back': 'Witaj ponownie, Poszukiwaczu!',
   'postcard.footer': 'Wygenerowano w aplikacji DetektorLog',
+  'plan.proplus.desc':
+    '200 zdjęć na 6 miesiące. Pełny dostęp: mapa LiDAR (rzeźba terenu), stare mapy z suwakiem i przesuwaniem palcem, pełne Narzędzia (WKZ, zgody) i wszystkie funkcje PRO.',
+  'zone.forbidden': 'WYKRYWANIE ZABRONIONE',
+  'zone.type.AZP': 'PUNKT OSADNICZY',
+  'zone.type.park': 'PARK NARODOWY',
+  'zone.type.rezerwat': 'REZERWAT PRZYRODY',
+  'zone.type.cmentarz': 'CMENTARZ HISTORYCZNY',
+  'zone.strefa': 'STREFA',
+  'zone.lokalizacja': 'LOKALIZACJA',
+  'zone.zrodlo': 'ŹRÓDŁO',
+  'zone.mute': 'Wyłącz powiadomienia dla tego miejsca',
+  'zone.muted': 'Powiadomienia wyłączone dla tego miejsca',
+  'zone.approx': 'Przybliżona lokalizacja — zachowaj margines ochronny {m} m',
+  'zone.src.azp': 'ewidencja AZP',
+  'zone.src.zabytek': 'zabytek.pl',
+  'map.viewMode': 'Widok 2D / 3D',
+  'map.layerLidar': 'LiDAR (Rzeźba terenu)',
+  'map.lidarNote': 'Cieniowana rzeźba terenu z numerycznego modelu (Geoportal PZGiK).',
+  'map.lidarHint': 'Mapa LiDAR dostępna w pakiecie PRO+',
+  'map.opacityActive': 'Przezroczystość aktywnej warstwy',
+  'map.noActiveLayer': 'Brak aktywnej warstwy',
 };
 
 const en: Dict = {
@@ -406,10 +421,6 @@ const en: Dict = {
   'plan.unlock': 'Unlock PRO',
   'plan.start.name': 'START',
   'plan.start.period': '1 month',
-  'plan.pro1.name': 'PRO',
-  'plan.pro1.period': '1 month',
-  'plan.pro1.desc':
-    '30 photos per month. Everything in START + video, FB postcards, GPS track, GUGiK cadastral parcels and restricted-zone alerts.',
   'plan.pro.name': 'PRO',
   'plan.pro.period': '3 months',
   'plan.proplus.name': 'PRO+',
@@ -418,8 +429,6 @@ const en: Dict = {
     '30 photos/month • 60 s voice notes • standard map • car compass • offline map download • unlimited collection browsing',
   'plan.pro.desc':
     '90 photos per 3 months. Everything in START + video, FB postcards, GPS track, GUGiK cadastral parcels and restricted-zone alerts.',
-  'plan.proplus.desc':
-    '200 photos per 6 months. Full access: old maps with opacity slider and finger-drag alignment, full Tools (permits, consents) and all PRO features.',
   'plan.current': 'Active plan',
   'plan.testPanel': 'Test panel – change plan',
   'plan.photoQuota': 'Photos this period',
@@ -772,6 +781,27 @@ const en: Dict = {
   'welcome.start': 'Get started',
   'welcome.back': 'Welcome back, Explorer!',
   'postcard.footer': 'Generated with the DetektorLog app',
+  'plan.proplus.desc':
+    '200 photos per 6 months. Full access: LiDAR map (terrain relief), old maps with opacity slider and finger-drag alignment, full Tools (permits, consents) and all PRO features.',
+  'zone.forbidden': 'DETECTING FORBIDDEN',
+  'zone.type.AZP': 'SETTLEMENT SITE',
+  'zone.type.park': 'NATIONAL PARK',
+  'zone.type.rezerwat': 'NATURE RESERVE',
+  'zone.type.cmentarz': 'HISTORIC CEMETERY',
+  'zone.strefa': 'ZONE',
+  'zone.lokalizacja': 'LOCATION',
+  'zone.zrodlo': 'SOURCE',
+  'zone.mute': 'Turn off notifications for this place',
+  'zone.muted': 'Notifications disabled for this place',
+  'zone.approx': 'Approximate location — keep a safety margin of {m} m',
+  'zone.src.azp': 'AZP registry',
+  'zone.src.zabytek': 'zabytek.pl',
+  'map.viewMode': '2D / 3D view',
+  'map.layerLidar': 'LiDAR (Terrain relief)',
+  'map.lidarNote': 'Shaded terrain relief from the digital elevation model (Geoportal PZGiK).',
+  'map.lidarHint': 'LiDAR map available in the PRO+ plan',
+  'map.opacityActive': 'Active layer opacity',
+  'map.noActiveLayer': 'No active layer',
 };
 
 const de: Dict = {
@@ -790,18 +820,12 @@ const de: Dict = {
   'plan.free': 'Kostenlos',
   'plan.unlock': 'PRO freischalten',
   'plan.start.period': '1 Monat',
-  'plan.pro1.name': 'PRO',
-  'plan.pro1.period': '1 Monat',
-  'plan.pro1.desc':
-    '30 Fotos pro Monat. Alles aus START + Video, FB-Postkarten, GPS-Track, Flurstücke (Kataster) und Warnungen vor Sperrzonen.',
   'plan.pro.period': '3 Monate',
   'plan.proplus.period': '6 Monate',
   'plan.start.desc':
     '30 Fotos/Monat • 60 s Sprachnotizen • Standardkarte • Auto-Kompass • Offline-Kartendownload • unbegrenztes Stöbern in der Sammlung',
   'plan.pro.desc':
     '90 Fotos auf 3 Monate. Alles aus START + Video, FB-Postkarten, GPS-Track, Flurstücke (Kataster) und Warnungen vor Sperrzonen.',
-  'plan.proplus.desc':
-    '200 Fotos auf 6 Monate. Voller Zugang: historische Karten mit Deckkraft-Regler und Finger-Ausrichtung, volle Werkzeuge (Anträge, Zustimmungen) und alle PRO-Funktionen.',
   'plan.current': 'Aktives Paket',
   'plan.testPanel': 'Testpanel – Paket wechseln',
   'plan.photoQuota': 'Fotos in diesem Zeitraum',
@@ -1150,6 +1174,27 @@ const de: Dict = {
   'welcome.start': 'Los geht’s',
   'welcome.back': 'Willkommen zurück, Suchender!',
   'postcard.footer': 'Erstellt mit der DetektorLog-App',
+  'plan.proplus.desc':
+    '200 Fotos auf 6 Monate. Voller Zugang: LiDAR-Karte (Relief), historische Karten mit Deckkraft-Regler und Finger-Ausrichtung, volle Werkzeuge (Anträge, Zustimmungen) und alle PRO-Funktionen.',
+  'zone.forbidden': 'SUCHE VERBOTEN',
+  'zone.type.AZP': 'SIEDLUNGSSTELLE',
+  'zone.type.park': 'NATIONALPARK',
+  'zone.type.rezerwat': 'NATURRESERVAT',
+  'zone.type.cmentarz': 'HISTORISCHER FRIEDHOF',
+  'zone.strefa': 'ZONE',
+  'zone.lokalizacja': 'STANDORT',
+  'zone.zrodlo': 'QUELLE',
+  'zone.mute': 'Benachrichtigungen für diesen Ort deaktivieren',
+  'zone.muted': 'Benachrichtigungen für diesen Ort deaktiviert',
+  'zone.approx': 'Ungefähre Lage — Sicherheitsabstand von {m} m einhalten',
+  'zone.src.azp': 'AZP-Register',
+  'zone.src.zabytek': 'zabytek.pl',
+  'map.viewMode': '2D-/3D-Ansicht',
+  'map.layerLidar': 'LiDAR (Relief)',
+  'map.lidarNote': 'Schattiertes Relief aus dem digitalen Geländemodell (Geoportal PZGiK).',
+  'map.lidarHint': 'LiDAR-Karte im PRO+-Paket verfügbar',
+  'map.opacityActive': 'Deckkraft der aktiven Ebene',
+  'map.noActiveLayer': 'Keine aktive Ebene',
 };
 
 const uk: Dict = {
@@ -1168,18 +1213,12 @@ const uk: Dict = {
   'plan.free': 'Безкоштовний',
   'plan.unlock': 'Відкрити PRO',
   'plan.start.period': '1 місяць',
-  'plan.pro1.name': 'PRO',
-  'plan.pro1.period': '1 місяць',
-  'plan.pro1.desc':
-    '30 фото на місяць. Усе зі START + відео, листівки для FB, GPS-трек, кадастрові ділянки та сповіщення про заборонені зони.',
   'plan.pro.period': '3 місяці',
   'plan.proplus.period': '6 місяців',
   'plan.start.desc':
     '30 фото/місяць • голосові нотатки 60 с • стандартна карта • компас до авто • завантаження офлайн-мапи • необмежений перегляд колекції',
   'plan.pro.desc':
     '90 фото на 3 місяці. Усе зі START + відео, листівки для FB, GPS-трек, кадастрові ділянки та сповіщення про заборонені зони.',
-  'plan.proplus.desc':
-    '200 фото на 6 місяців. Повний доступ: старі мапи з повзунком прозорості та вирівнюванням пальцем, повні Інструменти (дозволи, згоди) і всі функції PRO.',
   'plan.current': 'Активний пакет',
   'plan.testPanel': 'Тестова панель – змінити пакет',
   'plan.photoQuota': 'Фото за цей період',
@@ -1528,6 +1567,27 @@ const uk: Dict = {
   'welcome.start': 'Починаємо',
   'welcome.back': 'З поверненням, Шукачу!',
   'postcard.footer': 'Створено в застосунку DetektorLog',
+  'plan.proplus.desc':
+    '200 фото на 6 місяців. Повний доступ: LiDAR-мапа (рельєф), старі мапи з повзунком прозорості та вирівнюванням пальцем, повні Інструменти (дозволи, згоди) і всі функції PRO.',
+  'zone.forbidden': 'ПОШУК ЗАБОРОНЕНО',
+  'zone.type.AZP': 'ПОСЕЛЕНСЬКИЙ ПУНКТ',
+  'zone.type.park': 'НАЦІОНАЛЬНИЙ ПАРК',
+  'zone.type.rezerwat': 'ПРИРОДНИЙ ЗАПОВІДНИК',
+  'zone.type.cmentarz': 'ІСТОРИЧНИЙ ЦВИНТАР',
+  'zone.strefa': 'ЗОНА',
+  'zone.lokalizacja': 'ЛОКАЦІЯ',
+  'zone.zrodlo': 'ДЖЕРЕЛО',
+  'zone.mute': 'Вимкнути сповіщення для цього місця',
+  'zone.muted': 'Сповіщення вимкнено для цього місця',
+  'zone.approx': 'Приблизна локація — дотримуйтесь захисного відступу {m} м',
+  'zone.src.azp': 'реєстр AZP',
+  'zone.src.zabytek': 'zabytek.pl',
+  'map.viewMode': 'Вигляд 2D / 3D',
+  'map.layerLidar': 'LiDAR (Рельєф)',
+  'map.lidarNote': 'Затінений рельєф з цифрової моделі рельєфу (Geoportal PZGiK).',
+  'map.lidarHint': 'LiDAR-мапа доступна в пакеті PRO+',
+  'map.opacityActive': 'Прозорість активного шару',
+  'map.noActiveLayer': 'Немає активного шару',
 };
 
 const enUS: Dict = {

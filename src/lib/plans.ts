@@ -1,7 +1,7 @@
 import type { FindItem } from '@/types';
 import type { Lang } from './i18n';
 
-export type PlanId = 'free' | 'start' | 'pro1' | 'pro' | 'proplus';
+export type PlanId = 'free' | 'start' | 'pro' | 'proplus';
 
 export type Feature =
   | 'video'
@@ -10,6 +10,7 @@ export type Feature =
   | 'cadastral'
   | 'zoneAlerts'
   | 'oldMaps'
+  | 'lidar'
   | 'tools'
   | 'terrainView'
   | 'offline';
@@ -38,18 +39,9 @@ export const PLANS: PlanDef[] = [
   {
     id: 'start',
     nameKey: 'plan.start.name',
-    price: { pln: '29,99 zł', eur: '6,99 €', gbp: '5,99 £', usd: '7,99 $', uah: '349 ₴' },
+    price: { pln: '24,99 zł', eur: '6,99 €', gbp: '5,99 £', usd: '7,99 $', uah: '299 ₴' },
     periodKey: 'plan.start.period',
     descKey: 'plan.start.desc',
-    photoLimit: 30,
-    periodMonths: 1,
-  },
-  {
-    id: 'pro1',
-    nameKey: 'plan.pro1.name',
-    price: { pln: '24,99 zł', eur: '6,99 €', gbp: '5,99 £', usd: '7,99 $', uah: '299 ₴' },
-    periodKey: 'plan.pro1.period',
-    descKey: 'plan.pro1.desc',
     photoLimit: 30,
     periodMonths: 1,
   },
@@ -78,7 +70,6 @@ export const PLANS: PlanDef[] = [
 
 const PLAN_FEATURES: Record<Exclude<PlanId, 'free'>, Feature[]> = {
   start: ['offline'],
-  pro1: ['offline', 'video', 'postcard', 'gpsTrack', 'cadastral', 'zoneAlerts', 'terrainView'],
   pro: ['offline', 'video', 'postcard', 'gpsTrack', 'cadastral', 'zoneAlerts', 'terrainView'],
   proplus: [
     'offline',
@@ -89,6 +80,7 @@ const PLAN_FEATURES: Record<Exclude<PlanId, 'free'>, Feature[]> = {
     'zoneAlerts',
     'terrainView',
     'oldMaps',
+    'lidar',
     'tools',
   ],
 };
@@ -99,7 +91,7 @@ export function planHasFeature(plan: PlanId, feature: Feature): boolean {
 }
 
 export function planRank(plan: PlanId): number {
-  return { free: 0, start: 1, pro1: 2, pro: 2, proplus: 3 }[plan];
+  return { free: 0, start: 1, pro: 2, proplus: 3 }[plan];
 }
 
 export function planAllows(plan: PlanId, min: Exclude<PlanId, 'free'>): boolean {
@@ -184,7 +176,12 @@ export function loadStoredPlan(): PlanId {
     }
     if (trialActive()) return 'proplus';
     const v = localStorage.getItem(PLAN_KEY);
-    if (v === 'start' || v === 'pro1' || v === 'pro' || v === 'proplus') return v;
+    if (v === 'start' || v === 'pro' || v === 'proplus') return v;
+    if (v === 'pro1') {
+      // old duplicated 1-month PRO card merged into PRO
+      localStorage.setItem(PLAN_KEY, 'pro');
+      return 'pro';
+    }
     return 'free';
   } catch {
     return 'free';

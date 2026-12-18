@@ -31,12 +31,15 @@ import {
   GUGIK_LAYERS,
   GDOS_WMS_URL,
   GDOS_LAYERS,
+  LIDAR_WMS_URL,
+  LIDAR_LAYERS,
   WmsLayer,
   useCarPosition,
   useDeviceHeading,
   useGpsHeading,
   useZoneAlerts,
   type LayerStatus,
+  type RestrictedZone,
 } from '@/lib/fieldTools';
 import { getDistance, getBearing } from '@/lib/geoUtils';
 
@@ -47,6 +50,44 @@ interface MapViewProps {
 const OSM_URL = 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
 const TERRAIN_URL = 'https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png';
 const SAT_URL = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
+
+/** Frosted dark-glass treatment shared by all floating map controls. */
+const GLASS = 'bg-black/65 backdrop-blur-md border-amber-500/40';
+
+/** Clickable red restricted-zone circles with a dot marker. */
+function ZoneMarkers({ zones, onPick }: { zones: RestrictedZone[]; onPick: (z: RestrictedZone) => void }) {
+  const map = useMap();
+  useEffect(() => {
+    const group = L.layerGroup().addTo(map);
+    for (const z of zones) {
+      const pick = () => onPick(z);
+      const circle = L.circle([z.lat, z.lon], {
+        radius: z.radiusM,
+        color: '#ef4444',
+        weight: 2,
+        dashArray: '6 5',
+        fillColor: '#ef4444',
+        fillOpacity: 0.08,
+      });
+      const dot = L.circleMarker([z.lat, z.lon], {
+        radius: 7,
+        color: '#ffffff',
+        weight: 2,
+        fillColor: '#ef4444',
+        fillOpacity: 1,
+      });
+      dot.bindTooltip(z.name, { direction: 'top', className: 'detektor-tooltip' });
+      circle.on('click', pick);
+      dot.on('click', pick);
+      group.addLayer(circle);
+      group.addLayer(dot);
+    }
+    return () => {
+      group.remove();
+    };
+  }, [map, zones, onPick]);
+  return null;
+}
 
 function makePin(isGreen: boolean) {
   return L.divIcon({
@@ -302,11 +343,24 @@ export function MapView({ finds }: MapViewProps) {
   const cadastralAllowed = hasFeature('cadastral');
   const zonesAllowed = hasFeature('zoneAlerts');
   const oldMapsAllowed = hasFeature('oldMaps');
+  const lidarAllowed = hasFeature('lidar');
   const terrainAllowed = hasFeature('terrainView');
 
   const [viewMode, setViewMode] = useState<'standard' | 'terrain' | 'satellite'>('standard');
   const [oldMap, setOldMap] = useState<OldMapLayer | null>(null);
   const [cadastral, setCadastral] = useState(false);
+  const [lidarOn, setLidarOn] = useState(false);
+  const [lidarOpacity, setLidarOpacity] = useState(0.75);
+  const [lidarStatus, setLidarStatus] = useState<LayerStatus | null>(null);
+  const [tilt3d, setTilt3d] = useState(false);
+  const [sheetZone, setSheetZone] = useState<RestrictedZone | null>(null);
+  const [mutedZones, setMutedZones] = useState<string[]>(() => {
+    try {
+      return JSON.parse(localStorage.getItem('detektorlog.mutedZones') ?? '[]') as string[];
+    } catch {
+      return [];
+    }
+  });
   const [zonesOn, setZonesOn] = useState(false);
   const [zonesWms, setZonesWms] = useState(false);
   const [cadastralOpacity, setCadastralOpacity] = useState(0.8);
@@ -339,7 +393,20 @@ export function MapView({ finds }: MapViewProps) {
   const distanceToCar = car && myPos ? getDistance(myPos, car) : null;
   const bearingToCar = car && myPos ? getBearing(myPos, car) : null;
 
-  useZoneAlerts(DEMO_ZONES, zonesOn && zonesAllowed, (zone) => {
+  const activeZones = useMemo(() => DEMO_ZONES.filter((z) => !mutedZones.includes(z.name)), [mutedZones]);
+
+  const toggleZoneMute = (name: string) =>
+    setMutedZones((prev) => {
+      const next = prev.includes(name) ? prev.filter((n) => n !== name) : [...prev, name];
+      try {
+        localStorage.setItem('detektorlog.mutedZones', JSON.stringify(next));
+      } catch {
+        // storage unavailable
+      }
+      return next;
+    });
+
+  useZoneAlerts(activeZones, zonesOn && zonesAllowed, (zone) => {
     setZoneAlert(`${t('map.zoneNear')}: ${zone.name}`);
     window.setTimeout(() => setZoneAlert(null), 6000);
   });
@@ -354,6 +421,9 @@ export function MapView({ finds }: MapViewProps) {
 
   const toggleCadastral = () =>
     guardPro(cadastralAllowed, t('map.proRequired'), () => setCadastral((v) => !v));
+
+  const toggleLidar = () =>
+    guardPro(lidarAllowed, t('map.lidarHint'), () => setLidarOn((v) => !v));
 
   const toggleZones = () =>
     guardPro(zonesAllowed, t('map.proRequired'), () => {
@@ -559,12 +629,19 @@ export function MapView({ finds }: MapViewProps) {
   return (
     <div className="relative -mx-4 -mb-24 h-[calc(100dvh-48px)] overflow-hidden">
       {/* Full-screen map */}
-      <MapContainer center={center} zoom={13} className="absolute inset-0 z-0 h-full w-full" attributionControl={false}>
+      <div
+        className="absolute inset-0 z-0 h-full w-full transition-transform duration-500"
+        style={tilt3d ? { perspective: '900px', transform: 'rotateX(28deg) scale(1.18)', transformOrigin: '50% 75%' } : undefined}
+      >
+      <MapContainer center={center} zoom={13} className="absolute inset-0 h-full w-full" attributionControl={false}>
         <TileLayer
           key={viewMode}
           url={viewMode === 'standard' ? OSM_URL : viewMode === 'satellite' ? SAT_URL : TERRAIN_URL}
           attribution={viewMode === 'standard' ? '&copy; OpenStreetMap' : viewMode === 'satellite' ? 'Esri World Imagery' : '&copy; OpenTopoMap'}
         />
+        {lidarOn && (
+          <WmsLayer url={LIDAR_WMS_URL} layers={LIDAR_LAYERS} visible={lidarOn} opacity={lidarOpacity} onStatus={setLidarStatus} />
+        )}
         {cadastral && (
           <WmsLayer url={GUGIK_WMS_URL} layers={GUGIK_LAYERS} visible={cadastral} opacity={cadastralOpacity} onStatus={setCadastralStatus} />
         )}
@@ -575,6 +652,7 @@ export function MapView({ finds }: MapViewProps) {
         <TrackPolyline points={trackPoints} />
         <SelectionRectangle bounds={selection} selecting={selecting} onCommit={(b) => setSelection(b)} />
         <MapCenterTracker onCenter={(c) => (mapCenterRef.current = c)} />
+        <ZoneMarkers zones={activeZones} onPick={setSheetZone} />
         {car && <CarMarker lat={car.lat} lon={car.lon} />}
         {myPos && <MyPositionMarker lat={myPos.lat} lon={myPos.lon} />}
         {withCoords.map((f) => (
@@ -590,10 +668,53 @@ export function MapView({ finds }: MapViewProps) {
         ))}
         {oldMap && <OldMapOverlay layer={oldMap} onChange={setOldMap} />}
       </MapContainer>
+      </div>
+
+      {/* Left glass column: active-layer opacity + 2D/3D toggle */}
+      <div className="absolute left-3 top-1/2 z-[600] flex -translate-y-1/2 flex-col items-center gap-2">
+        {(() => {
+          const active = oldMap ? 'old' : lidarOn ? 'lidar' : cadastral ? 'cadastral' : null;
+          const opacity = active === 'old' ? oldMap!.opacity : active === 'lidar' ? lidarOpacity : cadastralOpacity;
+          const setOpacity = (v: number) => {
+            if (active === 'old') setOldMap({ ...oldMap!, opacity: v });
+            else if (active === 'lidar') setLidarOpacity(v);
+            else setCadastralOpacity(v);
+          };
+          return (
+            <>
+              {active && (
+                <div className={`flex flex-col items-center gap-1.5 rounded-full border ${GLASS} px-1.5 py-3 shadow-lg shadow-black/50`}>
+                  <span className="text-[8px] font-black uppercase tracking-wider text-gold-400 [writing-mode:vertical-rl]">{t('map.opacityLabel')}</span>
+                  <input
+                    type="range"
+                    min={0}
+                    max={100}
+                    value={Math.round(opacity * 100)}
+                    onChange={(e) => setOpacity(Number(e.target.value) / 100)}
+                    className="h-28 w-8 accent-gold-500 [appearance:textfield] [-webkit-appearance:slider-vertical]"
+                    aria-label={t('map.opacityActive')}
+                    style={{ writingMode: 'vertical-lr', direction: 'rtl' }}
+                  />
+                </div>
+              )}
+            </>
+          );
+        })()}
+        <button
+          type="button"
+          onClick={() => setTilt3d((v) => !v)}
+          aria-label={t('map.viewMode')}
+          className={`flex h-11 w-11 items-center justify-center rounded-full border text-[10px] font-black tracking-wide shadow-lg shadow-black/50 transition active:scale-95 ${
+            tilt3d ? 'border-gold-500 bg-gold-500/25 text-gold-300' : `${GLASS} text-neutral-200`
+          }`}
+        >
+          {tilt3d ? '3D' : '2D'}
+        </button>
+      </div>
 
       {/* Floating top HUD: place + altitude + car compass */}
       <div className="pointer-events-none absolute inset-x-0 top-0 z-[600] flex items-start justify-between gap-2 p-3 pt-[52px]">
-        <div className="pointer-events-auto flex items-center gap-2 rounded-full border border-gold-600/50 bg-ink-950/90 px-3.5 py-2 shadow-lg shadow-black/50 backdrop-blur">
+        <div className={`pointer-events-auto flex items-center gap-2 rounded-full border ${GLASS} px-3.5 py-2 shadow-lg shadow-black/50`}>
           <Mountain className="h-4 w-4 shrink-0 text-gold-400" />
           {hud ? (
             <span className="whitespace-nowrap text-xs font-extrabold text-neutral-50">
@@ -624,8 +745,8 @@ export function MapView({ finds }: MapViewProps) {
                     ? 'border-red-500/80 bg-red-950/90 text-red-300'
                     : a.active
                       ? 'border-gold-500 bg-gold-500/20 text-gold-300'
-                      : 'border-gold-600/50 bg-ink-950/90 text-neutral-200'
-                } shadow-lg shadow-black/50 backdrop-blur`}
+                      : `border-2 ${GLASS} text-neutral-200`
+                } shadow-lg shadow-black/50`}
               >
                 <span className="flex h-9 w-9 items-center justify-center">{a.icon}</span>
                 <span className="px-1 text-[9px] font-extrabold uppercase tracking-wide">{a.label}</span>
@@ -649,7 +770,7 @@ export function MapView({ finds }: MapViewProps) {
           type="button"
           onClick={() => setBarCollapsed((v) => !v)}
           aria-label={barCollapsed ? t('map.actionsShow') : t('map.actionsHide')}
-          className="flex h-8 w-8 items-center justify-center rounded-full border border-gold-600/50 bg-ink-950/90 text-gold-400 shadow-lg backdrop-blur transition active:scale-95"
+              className={`flex h-8 w-8 items-center justify-center rounded-full border ${GLASS} text-gold-400 shadow-lg transition active:scale-95`}
         >
           {barCollapsed ? <ChevronDown className="h-4 w-4 -rotate-90" /> : <ChevronDown className="h-4 w-4 rotate-90" />}
         </button>
@@ -755,6 +876,27 @@ export function MapView({ finds }: MapViewProps) {
                     </button>
                   ))}
                 </div>
+                <label className="block">
+                  <div className="mb-1 flex items-baseline justify-between">
+                    <span className="text-[11px] font-medium text-neutral-300">{t('map.layerLidar')}</span>
+                    {!lidarAllowed && <ProLockIcon />}
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={toggleLidar}
+                      className={`flex-1 rounded-lg border py-2 text-[11px] font-extrabold transition active:scale-95 ${lidarOn ? 'border-gold-500 bg-gold-500/15 text-gold-300' : 'border-ink-600 bg-ink-800 text-neutral-200'}`}
+                    >
+                      {lidarOn ? 'ON' : 'OFF'}
+                    </button>
+                  </div>
+                </label>
+                {lidarOn && lidarAllowed && (
+                  <p className="flex items-center gap-1.5 text-[10px] text-neutral-400">
+                    <LayerStatusDot status={lidarStatus} />
+                    {t('map.lidarNote')}
+                  </p>
+                )}
                 <label className="block">
                   <div className="mb-1 flex items-baseline justify-between">
                     <span className="text-[11px] font-medium text-neutral-300">{t('map.cadastral')}</span>
@@ -866,6 +1008,75 @@ export function MapView({ finds }: MapViewProps) {
       {zoneAlert && (
         <div className="absolute inset-x-3 top-[110px] z-[620] rounded-xl border border-red-500/60 bg-red-500/15 px-3.5 py-2.5 text-sm font-bold text-red-300 backdrop-blur">
           {zoneAlert}
+        </div>
+      )}
+
+      {/* Zone detail bottom sheet */}
+      {sheetZone && (
+        <div className="fixed inset-x-0 bottom-0 z-[920] mx-auto max-w-md px-3 pb-24">
+          <div className="animate-fade-up rounded-2xl border-2 border-gold-500/60 bg-ink-900/97 p-4 shadow-2xl shadow-black/70 backdrop-blur-md">
+            <div className="flex items-start justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="rounded-full bg-red-600 px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wide text-white">
+                  {t('zone.forbidden')}
+                </span>
+                <span className="rounded-full border border-gold-500/70 bg-gold-500/15 px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wide text-gold-300">
+                  {t(`zone.type.${sheetZone.type}`)}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSheetZone(null)}
+                aria-label={t('col.close')}
+                className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full border ${GLASS} text-neutral-200`}
+              >
+                <ChevronDown className="h-4 w-4 rotate-180" />
+              </button>
+            </div>
+
+            <h3 className="mt-2.5 text-base font-extrabold text-neutral-50">{sheetZone.name}</h3>
+            <p className="text-xs font-semibold text-neutral-400">{hud?.place ?? ''}</p>
+
+            <div className="mt-2.5 rounded-xl border border-orange-500/60 bg-orange-500/10 px-3 py-2">
+              <p className="text-[11px] font-bold leading-snug text-orange-300">
+                {t('zone.approx').replace('{m}', String(sheetZone.radiusM))}
+              </p>
+            </div>
+
+            <dl className="mt-2.5 divide-y divide-ink-600 rounded-xl border border-ink-600 bg-ink-800/70">
+              <div className="flex items-center justify-between gap-3 px-3 py-2">
+                <dt className="text-[10px] font-bold uppercase tracking-wide text-gold-400">{t('zone.strefa')}</dt>
+                <dd className="font-mono text-xs font-bold text-neutral-100">
+                  {sheetZone.radiusM >= 1000 ? `${(sheetZone.radiusM / 1000).toFixed(1)} km` : `${sheetZone.radiusM} m`}
+                </dd>
+              </div>
+              <div className="flex items-center justify-between gap-3 px-3 py-2">
+                <dt className="text-[10px] font-bold uppercase tracking-wide text-gold-400">{t('zone.lokalizacja')}</dt>
+                <dd className="font-mono text-xs font-bold text-neutral-100">
+                  {sheetZone.lat.toFixed(4)}, {sheetZone.lon.toFixed(4)}
+                </dd>
+              </div>
+              <div className="flex items-center justify-between gap-3 px-3 py-2">
+                <dt className="text-[10px] font-bold uppercase tracking-wide text-gold-400">{t('zone.zrodlo')}</dt>
+                <dd className="text-xs font-bold text-neutral-100">
+                  {sheetZone.type === 'AZP' ? t('zone.src.azp') : t('zone.src.zabytek')}
+                </dd>
+              </div>
+            </dl>
+
+            {mutedZones.includes(sheetZone.name) ? (
+              <p className="mt-3 text-center text-[11px] font-bold text-moss-500">{t('zone.muted')}</p>
+            ) : (
+              <button
+                type="button"
+                onClick={() => toggleZoneMute(sheetZone.name)}
+                className="mt-3 w-full rounded-xl border border-ink-600 bg-ink-800 py-2.5 text-xs font-extrabold text-neutral-200 transition active:scale-[0.98]"
+              >
+                <Siren className="mr-1.5 inline h-3.5 w-3.5" />
+                {t('zone.mute')}
+              </button>
+            )}
+          </div>
         </div>
       )}
 
