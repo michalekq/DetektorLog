@@ -19,9 +19,8 @@ import {
 } from '@/types';
 import { putBlob, getObjectUrl } from '@/lib/db';
 import { getCurrentPosition, type GeoPosition } from '@/lib/geo';
-import { FieldWidget, PrivacyLock, ProLockIcon } from '@/components/TopBar';
+import { FieldWidget, PrivacyLock } from '@/components/TopBar';
 import { VdiSlider } from '@/components/VdiSlider';
-import { VideoRecorder } from '@/components/VideoRecorder';
 import { SpeechDictation } from '@/components/SpeechDictation';
 import { useLicense } from '@/lib/useLicense';
 import { useSettings } from '@/lib/i18n';
@@ -48,12 +47,9 @@ function newId() {
 
 export function AddFindView({ onAdd, photosUsed, photoLimit }: AddFindViewProps) {
   const { t, lang } = useSettings();
-  const { hasFeature, openPricing } = useLicense();
-  const videoAllowed = hasFeature('video');
+  const { openPricing } = useLicense();
   const quotaFull = photoLimit != null && photosUsed >= photoLimit;
 
-  const [videoId, setVideoId] = useState<string | undefined>();
-  const [videoSeconds, setVideoSeconds] = useState<number | undefined>();
   const [name, setName] = useState('');
   const [category, setCategory] = useState<Category>('Moneta');
   const [vdi, setVdi] = useState(50);
@@ -113,8 +109,6 @@ export function AddFindView({ onAdd, photosUsed, photoLimit }: AddFindViewProps)
     setPhotoId(undefined);
     setAudioId(undefined);
     setAudioSeconds(undefined);
-    setVideoId(undefined);
-    setVideoSeconds(undefined);
     setGps(null);
   };
 
@@ -141,7 +135,6 @@ export function AddFindView({ onAdd, photosUsed, photoLimit }: AddFindViewProps)
       photoId,
       audioId,
       audioDuration: audioSeconds,
-      videoId,
       lat: gps?.lat,
       lon: gps?.lon,
       gearId,
@@ -257,37 +250,6 @@ export function AddFindView({ onAdd, photosUsed, photoLimit }: AddFindViewProps)
         />
         {recording && (
           <p className="text-[11px] text-neutral-400">{t('add.dictating')}</p>
-        )}
-      </section>
-
-      {/* Video (PRO / PRO+) */}
-      <section className="space-y-3 rounded-2xl border border-ink-600/60 bg-ink-800/70 p-4 backdrop-blur">
-        <h2 className="text-xs font-bold uppercase tracking-wider text-gold-400">
-          {t('add.video')}
-          {!videoAllowed && <ProLockIcon className="ml-2 align-middle" />}
-        </h2>
-        {videoAllowed ? (
-          <VideoRecorder
-            videoId={videoId}
-            videoSeconds={videoSeconds}
-            onSaved={(id, secs) => {
-              setVideoId(id);
-              setVideoSeconds(secs);
-            }}
-            onRemoved={() => {
-              setVideoId(undefined);
-              setVideoSeconds(undefined);
-            }}
-            onError={(msg) => setError(msg || null)}
-          />
-        ) : (
-          <button
-            type="button"
-            onClick={() => openPricing(t('add.videoPro'))}
-            className="flex w-full items-center justify-center gap-2 rounded-xl border border-ink-600 bg-ink-700 py-3.5 text-sm font-semibold text-neutral-100"
-          >
-            {t('add.recordVideo')}
-          </button>
         )}
       </section>
 

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useMap } from 'react-leaflet';
 import L from 'leaflet';
-import { Layers, Move, Trash2 } from 'lucide-react';
+import { Move, Trash2 } from 'lucide-react';
 
 export interface OldMapLayer {
   imageUrl: string;
@@ -9,97 +9,25 @@ export interface OldMapLayer {
   /** Geographic center of the overlay. */
   lat: number;
   lon: number;
-  /** Overlay size in degrees latitude (height); width follows image aspect. */
+  /** Overlay size in degrees latitude (height) at scale 100%. */
   sizeDeg: number;
   aspect: number; // width / height
-  /** Tile source for ready-made layers (no image file). */
-  tileUrl?: string;
-  /** WMS source for ready-made layers. */
-  wmsUrl?: string;
-  wmsLayers?: string;
 }
 
-export const READY_MADE_LAYERS: { id: string; labelKey: string; layer: OldMapLayer }[] = [
-  {
-    id: 'ohm',
-    labelKey: 'map.ohm',
-    layer: {
-      imageUrl: '',
-      opacity: 0.55,
-      lat: 52.2318,
-      lon: 20.9872,
-      sizeDeg: 0.02,
-      aspect: 1.4,
-      tileUrl: 'https://tiles.openhistoricalmap.org/ohm/{z}/{x}/{y}.png',
-    },
-  },
-  {
-    id: 'orto-arch',
-    labelKey: 'map.ortoArch',
-    layer: {
-      imageUrl: '',
-      opacity: 0.55,
-      lat: 52.2318,
-      lon: 20.9872,
-      sizeDeg: 0.02,
-      aspect: 1.4,
-      wmsUrl: 'https://mapy.geoportal.gov.pl/wss/service/PZGIK/ORTO/WMS/ArchivalTimed',
-      wmsLayers: 'Raster',
-    },
-  },
-];
+/** Base height (deg) of a freshly uploaded map; the scale slider divides this. */
+export const BASE_SIZE_DEG = 0.02;
 
 export function OldMapOverlay({ layer }: { layer: OldMapLayer }) {
   const map = useMap();
   const overlayRef = useRef<L.ImageOverlay | null>(null);
-  const tilesRef = useRef<L.TileLayer | null>(null);
-  const wmsRef = useRef<L.TileLayer.WMS | null>(null);
   const aspectRef = useRef(layer.aspect);
-  // current layer values for the pinch/drag handlers (which bind once)
+  // current layer values for the drag handlers (which bind once)
   const layerRef = useRef(layer);
   layerRef.current = layer;
 
   useEffect(() => {
     aspectRef.current = layer.aspect;
   }, [layer.aspect]);
-
-  // Ready-made tile / WMS sources render instead of an uploaded image
-  useEffect(() => {
-    if (layer.tileUrl) {
-      const tiles = L.tileLayer(layer.tileUrl, { opacity: layer.opacity });
-      tiles.addTo(map);
-      tilesRef.current = tiles;
-      return () => {
-        tiles.remove();
-        tilesRef.current = null;
-      };
-    }
-    if (layer.wmsUrl) {
-      const wms = L.tileLayer.wms(layer.wmsUrl, {
-        layers: layer.wmsLayers ?? '',
-        format: 'image/png',
-        transparent: true,
-        version: '1.1.1',
-        opacity: layer.opacity,
-        attribution: 'GUGiK PZGiK',
-      });
-      wms.addTo(map);
-      wmsRef.current = wms;
-      return () => {
-        wms.remove();
-        wmsRef.current = null;
-      };
-    }
-    return undefined;
-    // opacity is applied by a separate effect
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [map, layer.tileUrl, layer.wmsUrl, layer.wmsLayers]);
-
-  useEffect(() => {
-    tilesRef.current?.setOpacity(layer.opacity);
-    wmsRef.current?.setOpacity(layer.opacity);
-    overlayRef.current?.setOpacity(layer.opacity);
-  }, [layer.opacity]);
 
   // Uploaded image overlay
   useEffect(() => {
@@ -109,13 +37,14 @@ export function OldMapOverlay({ layer }: { layer: OldMapLayer }) {
     img.onload = () => {
       if (cancelled) return;
       aspectRef.current = img.naturalWidth / Math.max(1, img.naturalHeight);
+      const cur = layerRef.current;
       const bounds = L.latLngBounds(
-        [layer.lat - layer.sizeDeg / 2, layer.lon - (layer.sizeDeg * aspectRef.current) / 2],
-        [layer.lat + layer.sizeDeg / 2, layer.lon + (layer.sizeDeg * aspectRef.current) / 2]
+        [cur.lat - cur.sizeDeg / 2, cur.lon - (cur.sizeDeg * aspectRef.current) / 2],
+        [cur.lat + cur.sizeDeg / 2, cur.lon + (cur.sizeDeg * aspectRef.current) / 2]
       );
       overlayRef.current?.remove();
       const overlay = L.imageOverlay(layer.imageUrl, bounds, {
-        opacity: layer.opacity,
+        opacity: cur.opacity,
         className: 'map-overlay-layer',
         interactive: false,
       }).addTo(map);
@@ -133,6 +62,14 @@ export function OldMapOverlay({ layer }: { layer: OldMapLayer }) {
   }, [layer.imageUrl, map]);
 
   useEffect(() => {
+    tilesOpacity(layer.opacity);
+  }, [layer.opacity]);
+
+  function tilesOpacity(op: number) {
+    overlayRef.current?.setOpacity(op);
+  }
+
+  useEffect(() => {
     const overlay = overlayRef.current;
     if (!overlay) return;
     const bounds = L.latLngBounds(
@@ -142,15 +79,11 @@ export function OldMapOverlay({ layer }: { layer: OldMapLayer }) {
     overlay.setBounds(bounds);
   }, [layer.lat, layer.lon, layer.sizeDeg]);
 
-  // Drag & pinch alignment directly on the map (one finger moves the overlay,
-  // two fingers scale it) — active while align mode is on.
+  // One-finger drag moves the overlay across the base map while align mode is on.
   useEffect(() => {
     const mapEl = map.getContainer();
     let active = false;
-    let pinchStartDist = 0;
-    let pinchStartSize = 0;
     let lastCenter: L.LatLng | null = null;
-    const getTouches = (e: TouchEvent) => Array.from(e.touches);
 
     const centerOf = (touches: Touch[]) => {
       const pts = touches.map((t) => map.mouseEventToLatLng(t as unknown as MouseEvent));
@@ -160,66 +93,41 @@ export function OldMapOverlay({ layer }: { layer: OldMapLayer }) {
       );
     };
 
+    const applyBounds = (cur: OldMapLayer) => {
+      const overlay = overlayRef.current;
+      if (!overlay) return;
+      const size = cur.sizeDeg;
+      overlay.setBounds(
+        L.latLngBounds(
+          [cur.lat - size / 2, cur.lon - (size * aspectRef.current) / 2],
+          [cur.lat + size / 2, cur.lon + (size * aspectRef.current) / 2]
+        )
+      );
+    };
+
     const onStart = (e: TouchEvent) => {
-      if (!active) return;
+      if (!active || e.touches.length !== 1) return;
       e.preventDefault();
-      const touches = getTouches(e);
-      if (touches.length === 1) {
-        lastCenter = centerOf(touches);
-      } else if (touches.length >= 2) {
-        const [a, b] = touches;
-        pinchStartDist = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
-        pinchStartSize = layerRef.current.sizeDeg;
-        lastCenter = null;
-      }
+      lastCenter = centerOf(Array.from(e.touches));
     };
     const onMove = (e: TouchEvent) => {
-      if (!active) return;
+      if (!active || e.touches.length !== 1 || !lastCenter) return;
       e.preventDefault();
-      const touches = getTouches(e);
-      if (touches.length >= 2 && pinchStartDist > 0) {
-        const [a, b] = touches;
-        const dist = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
-        const scale = dist / pinchStartDist;
-        const cur = layerRef.current;
-        const next = Math.min(0.2, Math.max(0.002, pinchStartSize / scale));
-        layerRef.current = { ...cur, sizeDeg: next };
-        const overlay = overlayRef.current;
-        if (overlay && cur.imageUrl) {
-          const bounds = L.latLngBounds(
-            [cur.lat - next / 2, cur.lon - (next * aspectRef.current) / 2],
-            [cur.lat + next / 2, cur.lon + (next * aspectRef.current) / 2]
-          );
-          overlay.setBounds(bounds);
-        }
-      } else if (touches.length === 1 && lastCenter) {
-        const c = centerOf(touches);
-        const cur = layerRef.current;
-        const dLat = c.lat - lastCenter.lat;
-        const dLon = c.lng - lastCenter.lng;
-        layerRef.current = { ...cur, lat: cur.lat + dLat, lon: cur.lon + dLon };
-        lastCenter = c;
-        const overlay = overlayRef.current;
-        if (overlay && cur.imageUrl) {
-          const size = layerRef.current.sizeDeg;
-          const bounds = L.latLngBounds(
-            [cur.lat - size / 2, cur.lon - (size * aspectRef.current) / 2],
-            [cur.lat + size / 2, cur.lon + (size * aspectRef.current) / 2]
-          );
-          overlay.setBounds(bounds);
-        }
-      }
+      const c = centerOf(Array.from(e.touches));
+      const cur = layerRef.current;
+      const next = { ...cur, lat: cur.lat + (c.lat - lastCenter.lat), lon: cur.lon + (c.lng - lastCenter.lng) };
+      layerRef.current = next;
+      lastCenter = c;
+      applyBounds(next);
     };
     const onEnd = () => {
       lastCenter = null;
-      pinchStartDist = 0;
     };
 
     const setAlign = (e: Event) => {
-      const detail = (e as CustomEvent<boolean>).detail;
-      active = detail;
-      mapEl.style.touchAction = detail ? 'none' : '';
-      if (detail) map.dragging.disable();
+      active = (e as CustomEvent<boolean>).detail;
+      mapEl.style.touchAction = active ? 'none' : '';
+      if (active) map.dragging.disable();
       else map.dragging.enable();
     };
 
@@ -254,19 +162,16 @@ interface OldMapPanelProps {
     align: string;
     alignOff: string;
     scale: string;
-    library: string;
     dragHint: string;
   };
   onPick: (file: File) => void;
-  onPickReadyMade: (ready: OldMapLayer) => void;
   onChange: (next: OldMapLayer) => void;
   onRemove: () => void;
 }
 
-export function OldMapPanel({ layer, labels, onPick, onPickReadyMade, onChange, onRemove }: OldMapPanelProps) {
+export function OldMapPanel({ layer, labels, onPick, onChange, onRemove }: OldMapPanelProps) {
   const [showHelp, setShowHelp] = useState(false);
   const [aligning, setAligning] = useState(false);
-  const [showLibrary, setShowLibrary] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
   const setAlign = (on: boolean) => {
@@ -357,7 +262,7 @@ export function OldMapPanel({ layer, labels, onPick, onPickReadyMade, onChange, 
             <div className="mb-1 flex items-baseline justify-between">
               <span className="text-xs font-medium text-neutral-300">{labels.scale}</span>
               <span className="font-mono text-sm font-bold text-gold-400">
-                {Math.round((0.02 / layer.sizeDeg) * 100)}%
+                {Math.round((BASE_SIZE_DEG / layer.sizeDeg) * 100)}%
               </span>
             </div>
             <input
@@ -365,10 +270,11 @@ export function OldMapPanel({ layer, labels, onPick, onPickReadyMade, onChange, 
               min={10}
               max={1000}
               step={5}
-              value={Math.round((0.02 / layer.sizeDeg) * 100)}
+              value={Math.min(1000, Math.max(10, Math.round((BASE_SIZE_DEG / layer.sizeDeg) * 100)))}
               onChange={(e) => {
                 const scalePct = Number(e.target.value) / 100;
-                onChange({ ...layer, sizeDeg: Math.min(0.2, Math.max(0.002, 0.02 / scalePct)) });
+                const sizeDeg = Math.min(BASE_SIZE_DEG / 0.1, Math.max(BASE_SIZE_DEG / 10, BASE_SIZE_DEG / scalePct));
+                onChange({ ...layer, sizeDeg });
               }}
               className="w-full accent-gold-500"
               aria-label={`${labels.scale}: 10–1000%`}
@@ -389,36 +295,13 @@ export function OldMapPanel({ layer, labels, onPick, onPickReadyMade, onChange, 
           )}
         </div>
       ) : (
-        <div className="space-y-2">
-          <button
-            type="button"
-            onClick={() => fileRef.current?.click()}
-            className="w-full rounded-xl border border-gold-600/50 bg-ink-800 py-3 text-sm font-bold text-gold-300"
-          >
-            {labels.upload}
-          </button>
-          <button
-            type="button"
-            onClick={() => setShowLibrary((v) => !v)}
-            className="flex w-full items-center justify-center gap-2 rounded-xl border border-ink-600 bg-ink-700 py-2.5 text-xs font-bold text-neutral-200"
-          >
-            <Layers className="h-4 w-4 text-gold-400" /> {labels.library}
-          </button>
-          {showLibrary && (
-            <div className="grid grid-cols-1 gap-2">
-              {READY_MADE_LAYERS.map(({ id, labelKey, layer: ready }) => (
-                <button
-                  key={id}
-                  type="button"
-                  onClick={() => onPickReadyMade({ ...ready, lat: 52.2318, lon: 20.9872 })}
-                  className="rounded-lg border border-ink-600 bg-ink-700 px-3 py-2.5 text-left text-xs font-bold text-neutral-100"
-                >
-                  {labelKey}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
+        <button
+          type="button"
+          onClick={() => fileRef.current?.click()}
+          className="w-full rounded-xl border border-gold-600/50 bg-ink-800 py-3 text-sm font-bold text-gold-300"
+        >
+          {labels.upload}
+        </button>
       )}
     </div>
   );

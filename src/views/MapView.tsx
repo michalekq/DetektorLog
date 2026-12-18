@@ -12,6 +12,7 @@ import {
   RotateCw,
   Siren,
   Square,
+  Trash2,
 } from 'lucide-react';
 import type { FindItem } from '@/types';
 import { FindPhoto } from '@/components/FindPhoto';
@@ -20,7 +21,8 @@ import { useLicense } from '@/lib/useLicense';
 import { useSettings } from '@/lib/i18n';
 import { getCurrentPosition } from '@/lib/geo';
 import { cacheBboxTiles } from '@/lib/tileCache';
-import { OldMapOverlay, OldMapPanel, type OldMapLayer } from '@/components/OldMapOverlay';
+import { loadCachedAreas, saveCachedArea, removeCachedArea, type CachedArea } from '@/lib/areas';
+import { OldMapOverlay, OldMapPanel, BASE_SIZE_DEG, type OldMapLayer } from '@/components/OldMapOverlay';
 import {
   DEMO_ZONES,
   GUGIK_WMS_URL,
@@ -91,6 +93,19 @@ function TrackPolyline({ points }: { points: { lat: number; lon: number }[] }) {
 }
 
 /** Live selection rectangle for the offline download tool. */
+function MapCenterTracker({ onCenter }: { onCenter: (c: { lat: number; lng: number }) => void }) {
+  const map = useMap();
+  useEffect(() => {
+    const report = () => onCenter(map.getCenter());
+    report();
+    map.on('move', report);
+    return () => {
+      map.off('move', report);
+    };
+  }, [map, onCenter]);
+  return null;
+}
+
 function SelectionRectangle({
   bounds,
   onCommit,
@@ -310,6 +325,8 @@ export function MapView({ finds }: MapViewProps) {
   const [selection, setSelection] = useState<L.LatLngBounds | null>(null);
   const [offlineBusy, setOfflineBusy] = useState(false);
   const [offlineMsg, setOfflineMsg] = useState<string | null>(null);
+  const [offlineOk, setOfflineOk] = useState(false);
+  const [savedAreas, setSavedAreas] = useState<CachedArea[]>(() => loadCachedAreas());
   const [target, setTarget] = useState<{ lat: number; lon: number } | null>(null);
   const [locating, setLocating] = useState(false);
   const [locateError, setLocateError] = useState<string | null>(null);
@@ -319,6 +336,7 @@ export function MapView({ finds }: MapViewProps) {
   const [zoneAlert, setZoneAlert] = useState<string | null>(null);
   const [showCompass, setShowCompass] = useState(false);
   const watchRef = useRef<number | null>(null);
+  const mapCenterRef = useRef<{ lat: number; lng: number } | null>(null);
 
   const { car, save: saveCar, clear: clearCar, myPos } = useCarPosition();
   const { heading: sensorHeading, requestPermission: requestOrientation } = useDeviceHeading();
@@ -434,6 +452,7 @@ export function MapView({ finds }: MapViewProps) {
     if (!selection) return;
     setOfflineBusy(true);
     setOfflineMsg(null);
+    setOfflineOk(false);
     try {
       const south = selection.getSouth();
       const west = selection.getWest();
@@ -444,7 +463,18 @@ export function MapView({ finds }: MapViewProps) {
         [13, 14, 15],
         ['https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png']
       );
-      setOfflineMsg(`${t('map.cached')} (${n})`);
+      saveCachedArea({
+        id: `${Date.now().toString(36)}`,
+        name: `${new Date().toLocaleDateString()}`,
+        south,
+        west,
+        north,
+        east,
+      });
+      setOfflineMsg(`${t('map.savedOk')} (${n})`);
+      setOfflineOk(true);
+      setSelection(null);
+      setSavedAreas(loadCachedAreas());
     } catch {
       setOfflineMsg(t('map.offlineError'));
     } finally {
@@ -458,12 +488,14 @@ export function MapView({ finds }: MapViewProps) {
       return;
     }
     const url = URL.createObjectURL(file);
+    // Drop the overlay in the middle of the CURRENT map view (not a fixed point).
+    const c = mapCenterRef.current ?? { lat: center[0], lng: center[1] };
     setOldMap({
       imageUrl: url,
       opacity: 0.55,
-      lat: center[0],
-      lon: center[1],
-      sizeDeg: 0.02,
+      lat: c.lat,
+      lon: c.lng,
+      sizeDeg: BASE_SIZE_DEG,
       aspect: 1.4,
     });
   };
@@ -584,11 +616,9 @@ export function MapView({ finds }: MapViewProps) {
             align: t('map.align'),
             alignOff: t('map.alignOff'),
             scale: t('map.scale'),
-            library: t('map.library'),
             dragHint: t('map.dragHint'),
           }}
           onPick={handleOldMapPick}
-          onPickReadyMade={(ready) => setOldMap(ready)}
           onChange={setOldMap}
           onRemove={() => setOldMap(null)}
         />
@@ -611,9 +641,43 @@ export function MapView({ finds }: MapViewProps) {
         </button>
       )}
       {offlineMsg && (
-        <p className="rounded-xl border border-gold-600/40 bg-gold-500/10 px-3.5 py-2.5 text-sm text-gold-300">
+        <p
+          role="status"
+          className={`rounded-xl px-3.5 py-2.5 text-sm font-bold ${
+            offlineOk
+              ? 'border border-moss-500 bg-moss-600/20 text-moss-400'
+              : 'border border-gold-600/40 bg-gold-500/10 text-gold-300'
+          }`}
+        >
           {offlineMsg}
         </p>
+      )}
+      {savedAreas.length > 0 && (
+        <div className="space-y-2 rounded-2xl border border-ink-600/60 bg-ink-800/70 p-3">
+          <p className="text-xs font-bold uppercase tracking-wider text-gold-400">{t('map.cached')}</p>
+          <ul className="space-y-2">
+            {savedAreas.map((a) => (
+              <li
+                key={a.id}
+                className="flex items-center gap-2 rounded-xl border border-ink-600 bg-ink-700/60 px-3 py-2.5"
+              >
+                <Download className="h-4 w-4 shrink-0 text-moss-400" />
+                <span className="min-w-0 flex-1 truncate text-sm font-bold text-neutral-100">{a.name}</span>
+                <span className="font-mono text-[11px] text-neutral-400">
+                  {a.south.toFixed(3)}, {a.west.toFixed(3)} – {a.north.toFixed(3)}, {a.east.toFixed(3)}
+                </span>
+                <button
+                  type="button"
+                  aria-label={t('col.delete')}
+                  onClick={() => setSavedAreas(removeCachedArea(a.id))}
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-red-500/20 text-red-400"
+                >
+                  <Trash2 className="h-4 w-4" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
       {zoneAlert && (
         <p className="rounded-xl border border-red-500/60 bg-red-500/15 px-3.5 py-2.5 text-sm font-bold text-red-300">
@@ -735,6 +799,7 @@ export function MapView({ finds }: MapViewProps) {
             selecting={selecting}
             onCommit={(b) => setSelection(b)}
           />
+          <MapCenterTracker onCenter={(c) => (mapCenterRef.current = c)} />
           {car && <CarMarker lat={car.lat} lon={car.lon} />}
           {myPos && <MyPositionMarker lat={myPos.lat} lon={myPos.lon} />}
           {withCoords.map((f) => (

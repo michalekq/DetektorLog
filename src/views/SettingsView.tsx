@@ -4,13 +4,14 @@ import {
   Download,
   Cog as GearIcon,
   GraduationCap,
+  Languages,
   Plus,
   Scale,
   Trash2,
   Upload,
   UserRound,
 } from 'lucide-react';
-import { useSettings } from '@/lib/i18n';
+import { useSettings, type Lang } from '@/lib/i18n';
 import { AccountModal, AccountRow } from '@/components/AccountModal';
 import { LegalDocsSection } from '@/components/LegalGate';
 import { GuideModal } from '@/components/GuideModal';
@@ -24,7 +25,7 @@ import {
 } from '@/lib/gear';
 
 export function SettingsView() {
-  const { t } = useSettings();
+  const { t, lang, setLang } = useSettings();
   const [accountOpen, setAccountOpen] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
 
@@ -72,9 +73,40 @@ export function SettingsView() {
     input.click();
   };
 
+  const LANGS: { code: Lang; label: string }[] = [
+    { code: 'pl', label: 'Polski' },
+    { code: 'en', label: 'English' },
+    { code: 'en-US', label: 'English (US)' },
+    { code: 'de', label: 'Deutsch' },
+    { code: 'uk', label: 'Українська' },
+  ];
+
   return (
     <div className="space-y-4 pb-6">
       <h1 className="text-2xl font-extrabold tracking-tight text-neutral-50">{t('settings.title')}</h1>
+
+      {/* Language */}
+      <section className="space-y-3 rounded-2xl border border-ink-600/60 bg-ink-800/70 p-4">
+        <h2 className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-gold-400">
+          <Languages className="h-4 w-4" /> {t('welcome.language')}
+        </h2>
+        <div className="grid grid-cols-2 gap-2">
+          {LANGS.map(({ code, label }) => (
+            <button
+              key={code}
+              type="button"
+              onClick={() => setLang(code)}
+              className={`rounded-xl border py-2.5 text-sm font-bold transition active:scale-95 ${
+                lang === code
+                  ? 'border-gold-500 bg-gold-500/15 text-gold-300'
+                  : 'border-ink-600 bg-ink-800 text-neutral-200'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </section>
 
       {/* Account & subscription */}
       <section className="space-y-2 rounded-2xl border border-ink-600/60 bg-ink-800/70 p-4">

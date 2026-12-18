@@ -5,7 +5,6 @@ import {
   CloudRain,
   CloudSun,
   Droplets,
-  Languages,
   Loader2,
   Lock,
   Moon,
@@ -14,42 +13,13 @@ import {
   Thermometer,
 } from 'lucide-react';
 import { fetchWeather, moonPhaseIcon, moonPhaseLabel, type WeatherData } from '@/lib/weather';
-import { useSettings, type Lang } from '@/lib/i18n';
+import { useSettings } from '@/lib/i18n';
 import { useLicense } from '@/lib/useLicense';
 import {
   getPlanDef,
   loadPlanStarted,
   planExpiry,
 } from '@/lib/plans';
-
-const LANGS: { code: Lang; label: string }[] = [
-  { code: 'pl', label: 'PL' },
-  { code: 'en', label: 'EN' },
-  { code: 'en-US', label: 'EN-US' },
-  { code: 'de', label: 'DE' },
-  { code: 'uk', label: 'UA' },
-];
-
-export function LangSwitch() {
-  const { lang, setLang } = useSettings();
-  return (
-    <div className="flex items-center gap-1 rounded-xl border border-ink-600 bg-ink-800/80 px-1.5 py-1 backdrop-blur">
-      <Languages className="h-3.5 w-3.5 text-gold-400" />
-      {LANGS.map(({ code, label }) => (
-        <button
-          key={code}
-          type="button"
-          onClick={() => setLang(code)}
-          className={`rounded-md px-2 py-1 text-[11px] font-extrabold transition ${
-            lang === code ? 'bg-gold-500 text-ink-950' : 'text-neutral-400'
-          }`}
-        >
-          {label}
-        </button>
-      ))}
-    </div>
-  );
-}
 
 function usePlanCountdown(): { msLeft: number | null; started: string | null } {
   const { plan, bump } = useLicense();

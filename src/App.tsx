@@ -9,16 +9,17 @@ import {
   SquareStack,
 } from 'lucide-react';
 import type { FindItem } from '@/types';
-import { saveFinds, seedFindsIfEmpty } from '@/lib/storage';
+import { saveFinds, loadFindsOrEmpty } from '@/lib/storage';
 import { LicenseProvider } from '@/lib/license';
 import { useLicense } from '@/lib/useLicense';
 import { photoQuota } from '@/lib/plans';
 import { SettingsProvider, useSettings } from '@/lib/i18n';
 import { AuthProvider, useAuth } from '@/lib/auth';
 import { syncSubscription } from '@/lib/syncSubscription';
-import { LangSwitch, NightModeToggle } from '@/components/TopBar';
+import { NightModeToggle } from '@/components/TopBar';
 import { PricingSheet } from '@/components/PricingSheet';
-import { LegalGate, legalAccepted } from '@/components/LegalGate';
+import { WelcomeGate, SplashGate } from '@/components/WelcomeGate';
+import { legalAccepted } from '@/components/LegalGate';
 import { AddFindView } from '@/views/AddFindView';
 import { CollectionView } from '@/views/CollectionView';
 import { MapView } from '@/views/MapView';
@@ -30,7 +31,7 @@ type Tab = 'add' | 'collection' | 'map' | 'tools' | 'stats' | 'settings';
 
 function loadInitialFinds(): FindItem[] {
   try {
-    return seedFindsIfEmpty();
+    return loadFindsOrEmpty();
   } catch {
     return [];
   }
@@ -41,6 +42,7 @@ function Shell() {
   const { openPricing, plan } = useLicense();
   const { userId, email, ready } = useAuth();
   const [legalOk, setLegalOk] = useState(legalAccepted);
+  const [entered, setEntered] = useState(false);
   const [tab, setTab] = useState<Tab>('collection');
   const [finds, setFinds] = useState<FindItem[]>(loadInitialFinds);
 
@@ -79,9 +81,8 @@ function Shell() {
 
   return (
     <div className="mx-auto flex min-h-screen max-w-md flex-col bg-ink-950">
-      {/* Top bar: language + night mode */}
-      <div className="fixed inset-x-0 top-0 z-[950] mx-auto flex max-w-md items-center justify-between gap-2 bg-ink-950/90 px-4 py-2 backdrop-blur">
-        <LangSwitch />
+      {/* Top bar: night mode (language switch lives in Settings) */}
+      <div className="fixed inset-x-0 top-0 z-[950] mx-auto flex max-w-md items-center justify-end gap-2 bg-ink-950/90 px-4 py-2 backdrop-blur">
         <NightModeToggle />
       </div>
       <div className="h-12" />
@@ -146,7 +147,10 @@ function Shell() {
       </nav>
 
       <PricingSheet />
-      {!legalOk && <LegalGate onAccepted={() => setLegalOk(true)} />}
+      {!entered && (
+        <SplashGate onStart={() => setEntered(true)} />
+      )}
+      {!legalOk && <WelcomeGate onAccepted={() => setLegalOk(true)} />}
     </div>
   );
 }
