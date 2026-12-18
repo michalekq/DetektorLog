@@ -1,7 +1,7 @@
 import type { FindItem } from '@/types';
 import type { Lang } from './i18n';
 
-export type PlanId = 'free' | 'start' | 'pro' | 'proplus';
+export type PlanId = 'free' | 'start' | 'pro1' | 'pro' | 'proplus';
 
 export type Feature =
   | 'video'
@@ -45,9 +45,18 @@ export const PLANS: PlanDef[] = [
     periodMonths: 1,
   },
   {
+    id: 'pro1',
+    nameKey: 'plan.pro1.name',
+    price: { pln: '24,99 zł', eur: '6,99 €', gbp: '5,99 £', usd: '7,99 $', uah: '299 ₴' },
+    periodKey: 'plan.pro1.period',
+    descKey: 'plan.pro1.desc',
+    photoLimit: 30,
+    periodMonths: 1,
+  },
+  {
     id: 'pro',
     nameKey: 'plan.pro.name',
-    price: { pln: '69,99 zł', eur: '16,99 €', gbp: '14,99 £', usd: '18,99 $', uah: '849 ₴' },
+    price: { pln: '59,99 zł', eur: '15,99 €', gbp: '13,99 £', usd: '16,99 $', uah: '699 ₴' },
     periodKey: 'plan.pro.period',
     descKey: 'plan.pro.desc',
     photoLimit: 90,
@@ -58,7 +67,7 @@ export const PLANS: PlanDef[] = [
   {
     id: 'proplus',
     nameKey: 'plan.proplus.name',
-    price: { pln: '99,99 zł', eur: '24,99 €', gbp: '21,99 £', usd: '27,99 $', uah: '1249 ₴' },
+    price: { pln: '89,99 zł', eur: '22,99 €', gbp: '19,99 £', usd: '23,99 $', uah: '999 ₴' },
     periodKey: 'plan.proplus.period',
     descKey: 'plan.proplus.desc',
     photoLimit: 200,
@@ -69,6 +78,7 @@ export const PLANS: PlanDef[] = [
 
 const PLAN_FEATURES: Record<Exclude<PlanId, 'free'>, Feature[]> = {
   start: ['offline'],
+  pro1: ['offline', 'video', 'postcard', 'gpsTrack', 'cadastral', 'zoneAlerts', 'terrainView'],
   pro: ['offline', 'video', 'postcard', 'gpsTrack', 'cadastral', 'zoneAlerts', 'terrainView'],
   proplus: [
     'offline',
@@ -89,7 +99,7 @@ export function planHasFeature(plan: PlanId, feature: Feature): boolean {
 }
 
 export function planRank(plan: PlanId): number {
-  return { free: 0, start: 1, pro: 2, proplus: 3 }[plan];
+  return { free: 0, start: 1, pro1: 2, pro: 2, proplus: 3 }[plan];
 }
 
 export function planAllows(plan: PlanId, min: Exclude<PlanId, 'free'>): boolean {
@@ -174,7 +184,7 @@ export function loadStoredPlan(): PlanId {
     }
     if (trialActive()) return 'proplus';
     const v = localStorage.getItem(PLAN_KEY);
-    if (v === 'start' || v === 'pro' || v === 'proplus') return v;
+    if (v === 'start' || v === 'pro1' || v === 'pro' || v === 'proplus') return v;
     return 'free';
   } catch {
     return 'free';

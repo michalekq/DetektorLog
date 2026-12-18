@@ -1,22 +1,24 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { MapContainer, Marker, Popup, TileLayer, useMap } from 'react-leaflet';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import {
   Car,
+  ChevronDown,
+  ChevronLeft,
   Crosshair,
   Download,
   Layers,
   Landmark,
-  MapPin,
-  RotateCw,
+  Mountain,
   Siren,
   Square,
+  Timer,
   Trash2,
 } from 'lucide-react';
 import type { FindItem } from '@/types';
 import { FindPhoto } from '@/components/FindPhoto';
-import { PrivacyLock, FieldWidget, ProLockIcon } from '@/components/TopBar';
+import { ProLockIcon } from '@/components/TopBar';
 import { useLicense } from '@/lib/useLicense';
 import { useSettings } from '@/lib/i18n';
 import { getCurrentPosition } from '@/lib/geo';
@@ -36,13 +38,15 @@ import {
   useZoneAlerts,
   type LayerStatus,
 } from '@/lib/fieldTools';
-import { getDistance, getBearing, compassLabel } from '@/lib/geoUtils';
+import { getDistance, getBearing } from '@/lib/geoUtils';
 
 interface MapViewProps {
   finds: FindItem[];
 }
 
-const TERRAIN_LAYER_URL = 'https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png';
+const OSM_URL = 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
+const TERRAIN_URL = 'https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png';
+const SAT_URL = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
 
 function makePin(isGreen: boolean) {
   return L.divIcon({
@@ -74,25 +78,15 @@ function TrackPolyline({ points }: { points: { lat: number; lon: number }[] }) {
       layerRef.current.remove();
       layerRef.current = null;
     }
-    if (points.length >= 2) {
-      const line = L.polyline(
-        points.map((p) => [p.lat, p.lon] as [number, number]),
-        { className: 'gps-track', interactive: false }
-      );
-      line.addTo(map);
-      layerRef.current = line;
-    }
+    if (points.length >= 2) L.polyline(points.map((p) => [p.lat, p.lon] as [number, number]), { className: 'gps-track', interactive: false }).addTo(map);
     return () => {
-      if (layerRef.current) {
-        layerRef.current.remove();
-        layerRef.current = null;
-      }
+      layerRef.current?.remove();
+      layerRef.current = null;
     };
   }, [points, map]);
   return null;
 }
 
-/** Live selection rectangle for the offline download tool. */
 function MapCenterTracker({ onCenter }: { onCenter: (c: { lat: number; lng: number }) => void }) {
   const map = useMap();
   useEffect(() => {
@@ -106,15 +100,7 @@ function MapCenterTracker({ onCenter }: { onCenter: (c: { lat: number; lng: numb
   return null;
 }
 
-function SelectionRectangle({
-  bounds,
-  onCommit,
-  selecting,
-}: {
-  bounds: L.LatLngBounds | null;
-  onCommit: (b: L.LatLngBounds) => void;
-  selecting: boolean;
-}) {
+function SelectionRectangle({ bounds, onCommit, selecting }: { bounds: L.LatLngBounds | null; onCommit: (b: L.LatLngBounds) => void; selecting: boolean }) {
   const map = useMap();
   const startRef = useRef<L.LatLng | null>(null);
   const rectRef = useRef<L.Rectangle | null>(null);
@@ -127,7 +113,6 @@ function SelectionRectangle({
     const mapEl = map.getContainer();
     mapEl.style.cursor = 'crosshair';
     map.dragging.disable();
-    // prevent page scroll / map gestures while drawing with a finger
     mapEl.style.touchAction = 'none';
 
     const posFromEvent = (e: MouseEvent | TouchEvent): L.LatLng | null => {
@@ -202,11 +187,7 @@ function SelectionRectangle({
   }, [map, selecting, onCommit]);
 
   if (!selecting && bounds) {
-    return (
-      <RectangleStatic
-        bounds={bounds}
-      />
-    );
+    return <RectangleStatic bounds={bounds} />;
   }
   return null;
 }
@@ -261,42 +242,51 @@ function MyPositionMarker({ lat, lon }: { lat: number; lon: number }) {
   return <Marker position={[lat, lon]} icon={icon} />;
 }
 
-/** Field compass: arrow pointing to the car, using device orientation or GPS course. */
-function CarCompass({
+/** Small round gold compass disc for the top HUD (points to the car). */
+function HudCompass({
   distance,
   bearing,
   heading,
+  label,
 }: {
   distance: number | null;
   bearing: number | null;
   heading: number | null;
+  label: string;
 }) {
   const rel = bearing != null && heading != null ? (bearing - heading + 360) % 360 : bearing;
   return (
-    <div className="relative flex h-40 w-40 items-center justify-center rounded-full border-4 border-gold-600/60 bg-ink-900 shadow-inner">
-      <span className="absolute top-1.5 text-xs font-extrabold text-gold-400">N</span>
-      <span className="absolute bottom-1.5 text-xs font-bold text-neutral-500">S</span>
-      <span className="absolute left-2 text-xs font-bold text-neutral-500">W</span>
-      <span className="absolute right-2 text-xs font-bold text-neutral-500">E</span>
-      <div
-        className="flex h-full w-full items-center justify-center transition-transform duration-300"
-        style={{ transform: `rotate(${rel ?? 0}deg)` }}
-      >
-        <svg width="90" height="90" viewBox="0 0 100 100" aria-hidden>
-          <polygon points="50,8 62,70 50,58 38,70" fill="#d4af37" stroke="#9c7c1f" strokeWidth="1.5" />
-        </svg>
+    <div
+      className="flex items-center gap-2 rounded-full border border-gold-500/60 bg-ink-900/95 py-1 pl-1 pr-3 shadow-lg shadow-black/40 backdrop-blur"
+    >
+      <div className="relative flex h-10 w-10 items-center justify-center rounded-full border-2 border-gold-500/70 bg-gradient-to-b from-ink-800 to-ink-950">
+        <span className="absolute top-0.5 text-[8px] font-black leading-none text-gold-400">N</span>
+        <div className="flex h-full w-full items-center justify-center transition-transform duration-300" style={{ transform: `rotate(${rel ?? 0}deg)` }}>
+          <svg width="20" height="20" viewBox="0 0 100 100" aria-hidden>
+            <polygon points="50,8 62,70 50,58 38,70" fill="#d4af37" stroke="#9c7c1f" strokeWidth="2" />
+          </svg>
+        </div>
       </div>
-      <div className="absolute bottom-4 rounded-full bg-ink-950/90 px-3 py-0.5">
-        {distance != null ? (
-          <span className="font-mono text-sm font-extrabold text-moss-500">
-            {distance >= 1000
-              ? `${(distance / 1000).toFixed(2)} km`
-              : `${Math.round(distance)} m`}
-          </span>
-        ) : (
-          <span className="text-[10px] text-neutral-400">GPS…</span>
-        )}
+      <span className="whitespace-nowrap font-mono text-xs font-extrabold text-moss-500">
+        {distance != null
+          ? `${label} ${distance >= 1000 ? `${(distance / 1000).toFixed(2)} km` : `${Math.round(distance)} m`}`
+          : 'GPS…'}
+      </span>
+    </div>
+  );
+}
+
+/** Reusable floating panel card for the right-side action popovers. */
+function ActionPanel({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
+  return (
+    <div className="w-60 space-y-2.5 rounded-2xl border border-gold-600/50 bg-ink-900/95 p-3 shadow-2xl shadow-black/60 backdrop-blur animate-fade-up">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-[11px] font-bold uppercase tracking-wider text-gold-400">{title}</span>
+        <button type="button" onClick={onClose} aria-label="close" className="flex h-6 w-6 items-center justify-center rounded-full bg-ink-700 text-neutral-300">
+          <ChevronLeft className="h-3.5 w-3.5" />
+        </button>
       </div>
+      {children}
     </div>
   );
 }
@@ -307,18 +297,19 @@ export function MapView({ finds }: MapViewProps) {
     withCoords.length > 0 ? [withCoords[0].lat!, withCoords[0].lon!] : [52.2318, 20.9872];
 
   const { hasFeature, openPricing } = useLicense();
-  const { t } = useSettings();
+  const { t, lang } = useSettings();
   const trackAllowed = hasFeature('gpsTrack');
   const cadastralAllowed = hasFeature('cadastral');
   const zonesAllowed = hasFeature('zoneAlerts');
   const oldMapsAllowed = hasFeature('oldMaps');
   const terrainAllowed = hasFeature('terrainView');
 
-  const [viewMode, setViewMode] = useState<'standard' | 'terrain'>('standard');
+  const [viewMode, setViewMode] = useState<'standard' | 'terrain' | 'satellite'>('standard');
   const [oldMap, setOldMap] = useState<OldMapLayer | null>(null);
   const [cadastral, setCadastral] = useState(false);
   const [zonesOn, setZonesOn] = useState(false);
   const [zonesWms, setZonesWms] = useState(false);
+  const [cadastralOpacity, setCadastralOpacity] = useState(0.8);
   const [cadastralStatus, setCadastralStatus] = useState<LayerStatus | null>(null);
   const [zonesStatus, setZonesStatus] = useState<LayerStatus | null>(null);
   const [selecting, setSelecting] = useState(false);
@@ -334,13 +325,15 @@ export function MapView({ finds }: MapViewProps) {
   const [trackPoints, setTrackPoints] = useState<{ lat: number; lon: number }[]>([]);
   const [trackError, setTrackError] = useState<string | null>(null);
   const [zoneAlert, setZoneAlert] = useState<string | null>(null);
-  const [showCompass, setShowCompass] = useState(false);
+  const [openPanel, setOpenPanel] = useState<'offline' | 'historical' | 'layers' | 'zones' | 'car' | null>(null);
+  const [barCollapsed, setBarCollapsed] = useState(false);
+  const [hud, setHud] = useState<{ place: string; alt: number } | null>(null);
   const watchRef = useRef<number | null>(null);
   const mapCenterRef = useRef<{ lat: number; lng: number } | null>(null);
 
   const { car, save: saveCar, clear: clearCar, myPos } = useCarPosition();
   const { heading: sensorHeading, requestPermission: requestOrientation } = useDeviceHeading();
-  const gpsHeading = useGpsHeading(showCompass ? myPos : null);
+  const gpsHeading = useGpsHeading(car ? myPos : null);
   const heading = sensorHeading ?? gpsHeading;
 
   const distanceToCar = car && myPos ? getDistance(myPos, car) : null;
@@ -358,11 +351,6 @@ export function MapView({ finds }: MapViewProps) {
     }
     fn();
   };
-
-  const cycleView = () =>
-    guardPro(terrainAllowed, t('map.proRequired'), () =>
-      setViewMode((v) => (v === 'standard' ? 'terrain' : 'standard'))
-    );
 
   const toggleCadastral = () =>
     guardPro(cadastralAllowed, t('map.proRequired'), () => setCadastral((v) => !v));
@@ -441,11 +429,7 @@ export function MapView({ finds }: MapViewProps) {
   };
 
   const openCompass = async () => {
-    setShowCompass(true);
-    const ok = await requestOrientation();
-    if (!ok && !('ondeviceorientationabsolute' in window)) {
-      // will fall back to GPS course
-    }
+    await requestOrientation();
   };
 
   const downloadOffline = async () => {
@@ -488,7 +472,6 @@ export function MapView({ finds }: MapViewProps) {
       return;
     }
     const url = URL.createObjectURL(file);
-    // Drop the overlay in the middle of the CURRENT map view (not a fixed point).
     const c = mapCenterRef.current ?? { lat: center[0], lng: center[1] };
     setOldMap({
       imageUrl: url,
@@ -500,365 +483,425 @@ export function MapView({ finds }: MapViewProps) {
     });
   };
 
+  // HUD: reverse-geocode GPS position + altitude
+  useEffect(() => {
+    let alive = true;
+    if (!('geolocation' in navigator)) return;
+    navigator.geolocation.getCurrentPosition(
+      async (pos) => {
+        const lat = pos.coords.latitude;
+        const lon = pos.coords.longitude;
+        const alt = pos.coords.altitude;
+        const fallback = `${lat.toFixed(3)}, ${lon.toFixed(3)}`;
+        try {
+          const res = await fetch(
+            `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lon}&zoom=14&accept-language=${lang}`
+          );
+          const data = (await res.json()) as {
+            address?: { city?: string; town?: string; village?: string; county?: string; country_code?: string };
+          };
+          const a = data.address ?? {};
+          const place = a.city ?? a.town ?? a.village ?? a.county ?? '';
+          const cc = (a.country_code ?? '').toUpperCase();
+          if (!alive) return;
+          setHud({
+            place: place ? `${place}${cc ? `, ${cc}` : ''}` : fallback,
+            alt: alt != null ? Math.round(alt) : 0,
+          });
+        } catch {
+          if (alive) setHud({ place: fallback, alt: alt != null ? Math.round(alt) : 0 });
+        }
+      },
+      () => undefined,
+      { enableHighAccuracy: false, timeout: 10000, maximumAge: 60000 }
+    );
+    return () => {
+      alive = false;
+    };
+  }, [lang]);
+
+  const trackDistance = useMemo(() => {
+    let sum = 0;
+    for (let i = 1; i < trackPoints.length; i++) {
+      sum += getDistance(trackPoints[i - 1], trackPoints[i]);
+    }
+    return sum;
+  }, [trackPoints]);
+
+  const [elapsed, setElapsed] = useState(0);
+  useEffect(() => {
+    if (!tracking) return;
+    setElapsed(0);
+    const startedAt = Date.now();
+    const id = window.setInterval(() => setElapsed(Math.floor((Date.now() - startedAt) / 1000)), 1000);
+    return () => window.clearInterval(id);
+  }, [tracking]);
+
+  const fmtTime = (s: number) =>
+    `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+
+  const panelTitles: Record<Exclude<typeof openPanel, null>, string> = {
+    offline: t('map.actionOffline'),
+    historical: t('map.actionHistorical'),
+    layers: t('map.actionLayers'),
+    zones: t('map.actionZones'),
+    car: t('map.actionCar'),
+  };
+
+  const actions: { id: Exclude<typeof openPanel, null>; icon: React.ReactNode; label: string; active?: boolean; highlight?: boolean }[] = [
+    { id: 'offline', icon: <Download className="h-5 w-5" />, label: t('map.actionOffline'), active: selecting || offlineBusy },
+    { id: 'historical', icon: <Landmark className="h-5 w-5" />, label: t('map.actionHistorical'), active: oldMap != null },
+    { id: 'layers', icon: <Layers className="h-5 w-5" />, label: t('map.actionLayers'), active: viewMode !== 'standard' || cadastral },
+    { id: 'zones', icon: <Siren className="h-5 w-5" />, label: t('map.actionZones'), active: zonesOn, highlight: zonesOn },
+    { id: 'car', icon: <Car className="h-5 w-5" />, label: t('map.actionCar'), active: car != null },
+  ];
+
   return (
-    <div className="space-y-4 pb-6">
-      <PrivacyLock />
-      <FieldWidget />
-      <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-extrabold tracking-tight text-neutral-50">{t('map.title')}</h1>
-        <span className="rounded-full bg-ink-800 px-3 py-1 text-xs font-bold text-gold-400">
-          {withCoords.length} {t('map.pins')}
-        </span>
+    <div className="relative -mx-4 -mb-24 h-[calc(100dvh-48px)] overflow-hidden">
+      {/* Full-screen map */}
+      <MapContainer center={center} zoom={13} className="absolute inset-0 z-0 h-full w-full" attributionControl={false}>
+        <TileLayer
+          key={viewMode}
+          url={viewMode === 'standard' ? OSM_URL : viewMode === 'satellite' ? SAT_URL : TERRAIN_URL}
+          attribution={viewMode === 'standard' ? '&copy; OpenStreetMap' : viewMode === 'satellite' ? 'Esri World Imagery' : '&copy; OpenTopoMap'}
+        />
+        {cadastral && (
+          <WmsLayer url={GUGIK_WMS_URL} layers={GUGIK_LAYERS} visible={cadastral} opacity={cadastralOpacity} onStatus={setCadastralStatus} />
+        )}
+        {zonesWms && (
+          <WmsLayer url={GDOS_WMS_URL} layers={GDOS_LAYERS} visible={zonesWms} opacity={0.8} onStatus={setZonesStatus} />
+        )}
+        <FlyTo target={target} />
+        <TrackPolyline points={trackPoints} />
+        <SelectionRectangle bounds={selection} selecting={selecting} onCommit={(b) => setSelection(b)} />
+        <MapCenterTracker onCenter={(c) => (mapCenterRef.current = c)} />
+        {car && <CarMarker lat={car.lat} lon={car.lon} />}
+        {myPos && <MyPositionMarker lat={myPos.lat} lon={myPos.lon} />}
+        {withCoords.map((f) => (
+          <Marker key={f.id} position={[f.lat!, f.lon!]} icon={makePin(f.category === 'Moneta' || f.category === 'Biżuteria')}>
+            <Popup>
+              <div className="space-y-2">
+                <FindPhoto findId={f.id} photoId={f.photoId} className="h-24 w-full rounded-lg object-cover" />
+                <p className="text-sm font-bold text-ink-950">{f.name}</p>
+                <p className="text-xs text-neutral-600">VDI {f.vdi}</p>
+              </div>
+            </Popup>
+          </Marker>
+        ))}
+        {oldMap && <OldMapOverlay layer={oldMap} onChange={setOldMap} />}
+      </MapContainer>
+
+      {/* Floating top HUD: place + altitude + car compass */}
+      <div className="pointer-events-none absolute inset-x-0 top-0 z-[600] flex items-start justify-between gap-2 p-3 pt-[52px]">
+        <div className="pointer-events-auto flex items-center gap-2 rounded-full border border-gold-600/50 bg-ink-950/90 px-3.5 py-2 shadow-lg shadow-black/50 backdrop-blur">
+          <Mountain className="h-4 w-4 shrink-0 text-gold-400" />
+          {hud ? (
+            <span className="whitespace-nowrap text-xs font-extrabold text-neutral-50">
+              {hud.place} • {hud.alt} m
+            </span>
+          ) : (
+            <span className="whitespace-nowrap text-xs font-semibold text-neutral-400">{t('map.hudLoading')}</span>
+          )}
+        </div>
+        {car && (
+          <button type="button" onClick={openCompass} className="pointer-events-auto">
+            <HudCompass distance={distanceToCar} bearing={bearingToCar} heading={heading} label={t('map.toCar')} />
+            </button>
+        )}
       </div>
 
-      {/* Map tool buttons */}
-      <div className="grid grid-cols-2 gap-2">
+      {/* Right floating action bar */}
+      <div className="absolute right-3 top-1/2 z-[600] flex -translate-y-1/2 flex-col items-end gap-2">
+        {!barCollapsed && (
+          <div className="flex flex-col gap-2">
+            {actions.map((a) => (
+              <button
+                key={a.id}
+                type="button"
+                onClick={() => setOpenPanel(openPanel === a.id ? null : a.id)}
+                className={`group flex flex-col items-center gap-0.5 rounded-full border-2 py-2 transition active:scale-95 ${
+                  a.highlight
+                    ? 'border-red-500/80 bg-red-950/90 text-red-300'
+                    : a.active
+                      ? 'border-gold-500 bg-gold-500/20 text-gold-300'
+                      : 'border-gold-600/50 bg-ink-950/90 text-neutral-200'
+                } shadow-lg shadow-black/50 backdrop-blur`}
+              >
+                <span className="flex h-9 w-9 items-center justify-center">{a.icon}</span>
+                <span className="px-1 text-[9px] font-extrabold uppercase tracking-wide">{a.label}</span>
+              </button>
+            ))}
+            <button
+              type="button"
+              onClick={locateMe}
+              disabled={locating}
+              aria-label={t('map.actionTarget')}
+              className="flex flex-col items-center gap-0.5 rounded-full border-2 border-gold-400 bg-gradient-to-b from-gold-500 to-gold-600 py-2 text-ink-950 shadow-lg shadow-gold-500/30 backdrop-blur transition active:scale-95"
+            >
+              <span className="flex h-9 w-9 items-center justify-center">
+                <Crosshair className={`h-5 w-5 ${locating ? 'animate-spin' : ''}`} />
+              </span>
+              <span className="px-1 text-[9px] font-black uppercase tracking-wide">{t('map.actionTarget')}</span>
+            </button>
+          </div>
+        )}
         <button
           type="button"
-          onClick={cycleView}
-          className={`flex items-center justify-center gap-2 rounded-xl border py-2.5 text-sm font-bold transition active:scale-[0.98] ${
-            viewMode !== 'standard'
-              ? 'border-gold-500 bg-gold-500/15 text-gold-300'
-              : 'border-ink-600 bg-ink-800 text-neutral-100'
-          }`}
+          onClick={() => setBarCollapsed((v) => !v)}
+          aria-label={barCollapsed ? t('map.actionsShow') : t('map.actionsHide')}
+          className="flex h-8 w-8 items-center justify-center rounded-full border border-gold-600/50 bg-ink-950/90 text-gold-400 shadow-lg backdrop-blur transition active:scale-95"
         >
-          <Layers className="h-4 w-4" />
-          {viewMode === 'standard' ? t('map.standard') : t('map.terrain')}
-          {!terrainAllowed && <ProLockIcon />}
+          {barCollapsed ? <ChevronDown className="h-4 w-4 -rotate-90" /> : <ChevronDown className="h-4 w-4 rotate-90" />}
         </button>
+      </div>
+
+      {/* Action popovers (left of the bar) */}
+      {openPanel && (
+        <div className="absolute right-[76px] top-1/2 z-[610] -translate-y-1/2">
+          <ActionPanel title={panelTitles[openPanel]} onClose={() => setOpenPanel(null)}>
+            {openPanel === 'offline' && (
+              <div className="space-y-2.5">
+                <button
+                  type="button"
+                  onClick={() => setSelecting((v) => !v)}
+                  className={`w-full rounded-xl border py-2.5 text-xs font-extrabold transition active:scale-[0.98] ${
+                    selecting
+                      ? 'border-gold-500 bg-gold-500/15 text-gold-300'
+                      : 'border-ink-600 bg-ink-800 text-neutral-100'
+                  }`}
+                >
+                  {selecting ? t('map.offlineCancel') : t('map.offlineStart')}
+                </button>
+                {selecting && <p className="text-[11px] leading-snug text-neutral-400">{t('map.offlineHint')}</p>}
+                {selection && !selecting && (
+                  <button
+                    type="button"
+                    onClick={downloadOffline}
+                    disabled={offlineBusy}
+                    className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-gold-600 via-gold-400 to-gold-600 py-2.5 text-xs font-extrabold text-ink-950 disabled:opacity-50"
+                  >
+                    <Download className={`h-4 w-4 ${offlineBusy ? 'animate-bounce' : ''}`} />
+                    {offlineBusy ? t('map.downloading') : t('map.offlineDownload')}
+                  </button>
+                )}
+                {offlineMsg && (
+                  <p role="status" className={`rounded-lg px-2.5 py-2 text-[11px] font-bold ${offlineOk ? 'border border-moss-500 bg-moss-600/20 text-moss-400' : 'border border-gold-600/40 bg-gold-500/10 text-gold-300'}`}>
+                    {offlineMsg}
+                    </p>
+                )}
+                {savedAreas.length > 0 && (
+                  <div className="max-h-44 space-y-1.5 overflow-y-auto">
+                    <p className="text-[10px] font-bold uppercase tracking-wide text-neutral-400">{t('map.cached')}</p>
+                    {savedAreas.map((a) => (
+                      <div key={a.id} className="flex items-center gap-2 rounded-lg border border-ink-600 bg-ink-800 px-2.5 py-2">
+                        <span className="min-w-0 flex-1 truncate text-[11px] font-bold text-neutral-100">{a.name}</span>
+                        <button type="button" aria-label={t('col.delete')} onClick={() => setSavedAreas(removeCachedArea(a.id))} className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-red-500/20 text-red-400">
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+            {openPanel === 'historical' && (
+              <OldMapPanel
+                layer={oldMap}
+                labels={{
+                  overlayOn: t('map.overlayOn'),
+                  howFit: t('map.howFit'),
+                  opacity: t('map.opacityLabel'),
+                  uploadOther: t('map.uploadOther'),
+                  upload: t('map.upload'),
+                  fitHelp: t('map.fitHelp'),
+                  remove: t('col.delete'),
+                  align: t('map.align'),
+                  alignOff: t('map.alignOff'),
+                  scale: t('map.scale'),
+                  dragHint: t('map.dragHint'),
+                }}
+                onPick={handleOldMapPick}
+                onChange={setOldMap}
+                onRemove={() => setOldMap(null)}
+              />
+            )}
+            {openPanel === 'layers' && (
+              <div className="space-y-2.5">
+                <p className="text-[11px] font-bold text-neutral-200">{t('map.layerBase')}</p>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {(
+                    [
+                      ['standard', t('map.standard')],
+                      ['satellite', t('map.layerSatellite')],
+                      ['terrain', t('map.terrain')],
+                    ] as const
+                  ).map(([mode, label]) => (
+                    <button
+                      key={mode}
+                      type="button"
+                      onClick={() => {
+                        if (mode !== 'standard' && !terrainAllowed) {
+                          openPricing(t('map.proRequired'));
+                          return;
+                        }
+                        setViewMode(mode);
+                      }}
+                      className={`rounded-lg border py-2 text-[10px] font-extrabold transition active:scale-95 ${
+                        viewMode === mode ? 'border-gold-500 bg-gold-500/15 text-gold-300' : 'border-ink-600 bg-ink-800 text-neutral-200'
+                      }`}
+                    >
+                      {label}
+                      {mode !== 'standard' && !terrainAllowed && <ProLockIcon className="ml-1" />}
+                    </button>
+                  ))}
+                </div>
+                <label className="block">
+                  <div className="mb-1 flex items-baseline justify-between">
+                    <span className="text-[11px] font-medium text-neutral-300">{t('map.cadastral')}</span>
+                    {!cadastralAllowed && <ProLockIcon />}
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={toggleCadastral}
+                      className={`flex-1 rounded-lg border py-2 text-[11px] font-extrabold transition active:scale-95 ${cadastral ? 'border-gold-500 bg-gold-500/15 text-gold-300' : 'border-ink-600 bg-ink-800 text-neutral-200'}`}
+                    >
+                      {cadastral ? 'ON' : 'OFF'}
+                    </button>
+                    <input
+                      type="range"
+                      min={20}
+                      max={100}
+                      value={Math.round(cadastralOpacity * 100)}
+                      onChange={(e) => setCadastralOpacity(Number(e.target.value) / 100)}
+                      className="w-24 accent-gold-500"
+                      aria-label={t('map.opacityLabel')}
+                    />
+                  </div>
+                </label>
+                {cadastral && (
+                  <p className="flex items-center gap-1.5 text-[10px] text-neutral-400">
+                    <LayerStatusDot status={cadastralStatus} />
+                    {t('map.cadastralNote')}
+                  </p>
+                )}
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={toggleZones}
+                    className={`flex-1 rounded-lg border py-2 text-[11px] font-extrabold transition active:scale-95 ${zonesOn ? 'border-red-500/70 bg-red-500/15 text-red-300' : 'border-ink-600 bg-ink-800 text-neutral-200'}`}
+                  >
+                    {t('map.actionZones')}: {zonesOn ? 'ON' : 'OFF'}
+                    {!zonesAllowed && <ProLockIcon className="ml-1" />}
+                  </button>
+                </div>
+                {zonesOn && zonesAllowed && (
+                  <button
+                    type="button"
+                    onClick={testZoneAlert}
+                    className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-red-500/60 bg-red-500/10 py-2 text-[11px] font-bold text-red-300 transition active:scale-95"
+                  >
+                    <Siren className="h-3.5 w-3.5" /> {t('map.zoneTestHint')}
+                  </button>
+                )}
+              </div>
+            )}
+            {openPanel === 'zones' && (
+              <div className="space-y-2.5">
+                <button
+                  type="button"
+                  onClick={toggleZones}
+                  className={`w-full rounded-xl border py-2.5 text-xs font-extrabold transition active:scale-[0.98] ${zonesOn ? 'border-red-500/70 bg-red-500/15 text-red-300' : 'border-ink-600 bg-ink-800 text-neutral-100'}`}
+                >
+                  {t('map.zones')}: {zonesOn ? 'ON' : 'OFF'}
+                  {!zonesAllowed && <ProLockIcon className="ml-1" />}
+                </button>
+                {zonesOn && zonesAllowed && (
+                  <>
+                    <p className="text-[11px] leading-snug text-neutral-400">{t('map.zonesNote')}</p>
+                    <button type="button" onClick={testZoneAlert} className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-red-500/60 bg-red-500/10 py-2 text-[11px] font-bold text-red-300 transition active:scale-95">
+                      <Siren className="h-3.5 w-3.5" /> {t('map.zoneTestHint')}
+                    </button>
+                  </>
+                )}
+              </div>
+            )}
+            {openPanel === 'car' && (
+              <div className="space-y-2.5">
+                {car ? (
+                  <>
+                    <div className="rounded-lg border border-moss-600/50 bg-moss-600/10 px-3 py-2.5">
+                      <p className="font-mono text-[11px] text-neutral-200">{car.lat.toFixed(5)}, {car.lon.toFixed(5)}</p>
+                      {distanceToCar != null && (
+                        <p className="mt-0.5 font-mono text-[11px] font-extrabold text-moss-500">
+                          {t('map.toCar')}: {distanceToCar >= 1000 ? `${(distanceToCar / 1000).toFixed(2)} km` : `${Math.round(distanceToCar)} m`}
+                        </p>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => { clearCar(); setOpenPanel(null); }}
+                      className="w-full rounded-xl border border-red-500/60 bg-red-500/10 py-2.5 text-xs font-extrabold text-red-300 transition active:scale-[0.98]"
+                    >
+                      {t('map.removeCar')}
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => void saveCarHere()}
+                    className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-gold-600 via-gold-400 to-gold-600 py-2.5 text-xs font-extrabold text-ink-950 transition active:scale-[0.98]"
+                  >
+                    <Car className="h-4 w-4" /> {t('map.saveCar')}
+                  </button>
+                )}
+                {!sensorHeading && car && <p className="text-[10px] leading-snug text-neutral-500">{t('map.compassNoSensor')}</p>}
+              </div>
+            )}
+          </ActionPanel>
+        </div>
+      )}
+
+      {/* Zone alert toast */}
+      {zoneAlert && (
+        <div className="absolute inset-x-3 top-[110px] z-[620] rounded-xl border border-red-500/60 bg-red-500/15 px-3.5 py-2.5 text-sm font-bold text-red-300 backdrop-blur">
+          {zoneAlert}
+        </div>
+      )}
+
+      {/* Bottom-left expedition pill */}
+      <div className="absolute bottom-[92px] left-3 z-[600]">
         <button
           type="button"
           onClick={toggleTracking}
-          className={`flex items-center justify-center gap-2 rounded-xl border py-2.5 text-sm font-bold transition active:scale-[0.98] ${
+          className={`flex items-center gap-2 rounded-full px-4 py-2.5 text-xs font-black uppercase tracking-wide shadow-xl transition active:scale-95 ${
             tracking
-              ? 'border-gold-500 bg-gold-500/15 text-gold-300'
-              : 'border-ink-600 bg-ink-800 text-neutral-100'
+              ? 'border border-red-500/70 bg-red-950/90 text-red-200'
+              : 'bg-gradient-to-r from-gold-600 via-gold-400 to-gold-600 text-ink-950 shadow-gold-500/30'
           }`}
         >
-          <RotateCw className={`h-4 w-4 ${tracking ? 'animate-pulse-dot' : ''}`} />
-          {tracking ? t('map.tracking') : t('map.track')}
-          {!trackAllowed && <ProLockIcon />}
-        </button>
-        <button
-          type="button"
-          onClick={toggleCadastral}
-          className={`flex items-center justify-center gap-2 rounded-xl border py-2.5 text-sm font-bold transition active:scale-[0.98] ${
-            cadastral
-              ? 'border-gold-500 bg-gold-500/15 text-gold-300'
-              : 'border-ink-600 bg-ink-800 text-neutral-100'
-          }`}
-        >
-          <Landmark className="h-4 w-4" />
-          {t('map.cadastral')}
-          {!cadastralAllowed && <ProLockIcon />}
-        </button>
-        <button
-          type="button"
-          onClick={() => guardPro(true, '', () => setSelecting((v) => !v))}
-          className={`flex items-center justify-center gap-2 rounded-xl border py-2.5 text-sm font-bold transition active:scale-[0.98] ${
-            selecting
-              ? 'border-gold-500 bg-gold-500/15 text-gold-300'
-              : 'border-ink-600 bg-ink-800 text-neutral-100'
-          }`}
-        >
-          <Square className={`h-4 w-4 ${selecting ? 'text-gold-400' : ''}`} />
-          {selecting ? t('map.offlineCancel') : t('map.offlineStart')}
-        </button>
-        <button
-          type="button"
-          onClick={car ? () => { clearCar(); setShowCompass(false); } : saveCarHere}
-          className="flex items-center justify-center gap-2 rounded-xl border border-moss-600 bg-moss-600/20 py-2.5 text-sm font-bold text-moss-500 transition active:scale-[0.98]"
-        >
-          <Car className="h-4 w-4" />
-          {car ? t('map.removeCar') : t('map.saveCar')}
-        </button>
-        <button
-          type="button"
-          onClick={toggleZones}
-          className={`flex items-center justify-center gap-2 rounded-xl border py-2.5 text-sm font-bold transition active:scale-[0.98] ${
-            zonesOn
-              ? 'border-red-500/70 bg-red-500/15 text-red-300'
-              : 'border-ink-600 bg-ink-800 text-neutral-100'
-          }`}
-        >
-          <Siren className="h-4 w-4" />
-          {t('map.zones')}
-          {!zonesAllowed && <ProLockIcon />}
-        </button>
-      </div>
-
-      {zonesOn && zonesAllowed && (
-        <button
-          type="button"
-          onClick={testZoneAlert}
-          className="flex w-full items-center justify-center gap-2 rounded-xl border border-red-500/60 bg-red-500/10 py-2.5 text-sm font-bold text-red-300 transition active:scale-[0.98]"
-        >
-          <Siren className="h-4 w-4" /> {t('map.zoneTest')}
-        </button>
-      )}
-
-      {/* Old map overlay panel (PRO+) */}
-      <div className="rounded-2xl border border-ink-600/60 bg-ink-800/70 p-3 space-y-2">
-        <p className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-gold-400">
-          {t('map.historical')}
-          {!oldMapsAllowed && <ProLockIcon />}
-        </p>
-        <OldMapPanel
-          layer={oldMap}
-          labels={{
-            overlayOn: t('map.overlayOn'),
-            howFit: t('map.howFit'),
-            opacity: t('map.opacityLabel'),
-            uploadOther: t('map.uploadOther'),
-            upload: t('map.upload'),
-            fitHelp: t('map.fitHelp'),
-            remove: t('col.delete'),
-            align: t('map.align'),
-            alignOff: t('map.alignOff'),
-            scale: t('map.scale'),
-            dragHint: t('map.dragHint'),
-          }}
-          onPick={handleOldMapPick}
-          onChange={setOldMap}
-          onRemove={() => setOldMap(null)}
-        />
-      </div>
-
-      {selecting && (
-        <p className="rounded-xl border border-gold-600/40 bg-gold-500/10 px-3.5 py-2.5 text-sm text-gold-300">
-          {t('map.offlineHint')}
-        </p>
-      )}
-      {selection && !selecting && (
-        <button
-          type="button"
-          onClick={downloadOffline}
-          disabled={offlineBusy}
-          className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-gold-600 via-gold-400 to-gold-600 py-3 text-sm font-extrabold text-ink-950 disabled:opacity-50"
-        >
-          <Download className={`h-5 w-5 ${offlineBusy ? 'animate-bounce' : ''}`} />
-          {offlineBusy ? t('map.downloading') : t('map.offlineDownload')}
-        </button>
-      )}
-      {offlineMsg && (
-        <p
-          role="status"
-          className={`rounded-xl px-3.5 py-2.5 text-sm font-bold ${
-            offlineOk
-              ? 'border border-moss-500 bg-moss-600/20 text-moss-400'
-              : 'border border-gold-600/40 bg-gold-500/10 text-gold-300'
-          }`}
-        >
-          {offlineMsg}
-        </p>
-      )}
-      {savedAreas.length > 0 && (
-        <div className="space-y-2 rounded-2xl border border-ink-600/60 bg-ink-800/70 p-3">
-          <p className="text-xs font-bold uppercase tracking-wider text-gold-400">{t('map.cached')}</p>
-          <ul className="space-y-2">
-            {savedAreas.map((a) => (
-              <li
-                key={a.id}
-                className="flex items-center gap-2 rounded-xl border border-ink-600 bg-ink-700/60 px-3 py-2.5"
-              >
-                <Download className="h-4 w-4 shrink-0 text-moss-400" />
-                <span className="min-w-0 flex-1 truncate text-sm font-bold text-neutral-100">{a.name}</span>
-                <span className="font-mono text-[11px] text-neutral-400">
-                  {a.south.toFixed(3)}, {a.west.toFixed(3)} – {a.north.toFixed(3)}, {a.east.toFixed(3)}
-                </span>
-                <button
-                  type="button"
-                  aria-label={t('col.delete')}
-                  onClick={() => setSavedAreas(removeCachedArea(a.id))}
-                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-red-500/20 text-red-400"
-                >
-                  <Trash2 className="h-4 w-4" />
-                </button>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-      {zoneAlert && (
-        <p className="rounded-xl border border-red-500/60 bg-red-500/15 px-3.5 py-2.5 text-sm font-bold text-red-300">
-          {zoneAlert}
-        </p>
-      )}
-      {cadastral && (
-        <p className="flex items-center gap-2 text-[11px] text-neutral-400">
-          <LayerStatusDot status={cadastralStatus} />
-          {t('map.cadastralNote')}{' '}
-          {cadastralStatus === 'loading' && t('map.layerLoading')}
-          {cadastralStatus === 'loaded' && t('map.layerLoaded')}
-          {cadastralStatus === 'error' && t('map.layerError')}
-        </p>
-      )}
-      {zonesWms && (
-        <p className="flex items-center gap-2 text-[11px] text-neutral-400">
-          <LayerStatusDot status={zonesStatus} />
-          {t('map.zonesNote')}{' '}
-          {zonesStatus === 'loading' && t('map.layerLoading')}
-          {zonesStatus === 'loaded' && t('map.layerLoaded')}
-          {zonesStatus === 'error' && t('map.layerError')}
-        </p>
-      )}
-
-      {tracking && (
-        <p className="rounded-xl border border-red-500/50 bg-red-500/10 px-3.5 py-2 text-sm text-red-300">
-          {t('map.trackSavedOnMove')}: {trackPoints.length} {t('map.points')}. {t('map.stopTrack')}
-        </p>
-      )}
-      {trackError && (
-        <p className="rounded-xl border border-red-500/50 bg-red-500/10 px-3.5 py-2.5 text-sm text-red-300">
-          {trackError}
-        </p>
-      )}
-
-      {/* SOS / car compass card */}
-      {car && (
-        <div className="rounded-2xl border border-moss-600/50 bg-ink-800/70 p-4">
-          <div className="mb-2 flex items-center justify-between">
-            <p className="text-xs font-semibold uppercase tracking-wide text-neutral-400">
-              {t('map.compassTitle')}
-            </p>
-            <button
-              type="button"
-              onClick={() => setShowCompass((v) => !v)}
-              aria-expanded={showCompass}
-              className="rounded-lg border border-ink-600 bg-ink-700 px-2.5 py-1 text-[11px] font-bold text-neutral-200"
-            >
-              {showCompass ? '▲' : '▼'}
-            </button>
-          </div>
-          <div className="flex items-center gap-4">
-            <button
-              type="button"
-              onClick={openCompass}
-              aria-label={t('map.compassTitle')}
-              className="shrink-0"
-            >
-              <CarCompass distance={distanceToCar} bearing={bearingToCar} heading={heading} />
-            </button>
-            <div className="min-w-0 space-y-1">
-              {myPos && car ? (
-                <>
-                  <p className="font-mono text-xs text-neutral-300">
-                    {myPos.lat.toFixed(5)}, {myPos.lon.toFixed(5)}
-                  </p>
-                  <p className="font-mono text-xs text-neutral-300">
-                    🚗 {car.lat.toFixed(5)}, {car.lon.toFixed(5)}
-                  </p>
-                  {bearingToCar != null && (
-                    <p className="text-sm font-bold text-moss-500">
-                      {t('map.bearing')}: {compassLabel(bearingToCar)} ({Math.round(bearingToCar)}°)
-                    </p>
-                  )}
-                  {!sensorHeading && (
-                    <p className="text-[10px] leading-snug text-neutral-500">{t('map.compassNoSensor')}</p>
-                  )}
-                </>
-              ) : (
-                <p className="text-sm text-neutral-400">{t('map.carGps')}</p>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
-
-      <div className="relative overflow-hidden rounded-2xl border border-ink-600">
-        <MapContainer center={center} zoom={13} className="h-[55vh] w-full" attributionControl={false}>
-          <TileLayer
-            key={viewMode}
-            url={
-              viewMode === 'standard'
-                ? 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png'
-                : TERRAIN_LAYER_URL
-            }
-            attribution={viewMode === 'standard' ? '&copy; OpenStreetMap' : '&copy; OpenTopoMap'}
-          />
-          {cadastral && (
-            <WmsLayer
-              url={GUGIK_WMS_URL}
-              layers={GUGIK_LAYERS}
-              visible={cadastral}
-              onStatus={setCadastralStatus}
-            />
+          {tracking ? (
+            <>
+              <Square className="h-4 w-4" />
+              {t('map.expeditionStop')}
+              <span className="font-mono">{fmtTime(elapsed)}</span>
+              <span className="font-mono">{trackDistance >= 1000 ? `${(trackDistance / 1000).toFixed(2)} km` : `${Math.round(trackDistance)} m`}</span>
+            </>
+          ) : (
+            <>
+              <Timer className="h-4 w-4" />
+              {t('map.expeditionStart')}
+            </>
           )}
-          {zonesWms && (
-            <WmsLayer
-              url={GDOS_WMS_URL}
-              layers={GDOS_LAYERS}
-              visible={zonesWms}
-              onStatus={setZonesStatus}
-            />
-          )}
-          <FlyTo target={target} />
-          <TrackPolyline points={trackPoints} />
-          <SelectionRectangle
-            bounds={selection}
-            selecting={selecting}
-            onCommit={(b) => setSelection(b)}
-          />
-          <MapCenterTracker onCenter={(c) => (mapCenterRef.current = c)} />
-          {car && <CarMarker lat={car.lat} lon={car.lon} />}
-          {myPos && <MyPositionMarker lat={myPos.lat} lon={myPos.lon} />}
-          {withCoords.map((f) => (
-            <Marker
-              key={f.id}
-              position={[f.lat!, f.lon!]}
-              icon={makePin(f.category === 'Moneta' || f.category === 'Biżuteria')}
-            >
-              <Popup>
-                <div className="space-y-2">
-                  <FindPhoto
-                    findId={f.id}
-                    photoId={f.photoId}
-                    className="h-24 w-full rounded-lg object-cover"
-                  />
-                  <p className="text-sm font-bold text-ink-950">{f.name}</p>
-                  <p className="text-xs text-neutral-600">VDI {f.vdi}</p>
-                </div>
-              </Popup>
-            </Marker>
-          ))}
-          {oldMap && <OldMapOverlay layer={oldMap} onChange={setOldMap} />}
-        </MapContainer>
-
-        <button
-          type="button"
-          onClick={locateMe}
-          disabled={locating}
-          className="absolute right-3 top-3 z-[500] flex items-center gap-2 rounded-xl bg-ink-950/90 px-3.5 py-2.5 text-sm font-extrabold text-gold-400 shadow-lg backdrop-blur transition active:scale-95 disabled:opacity-50"
-        >
-          <Crosshair className={`h-5 w-5 ${locating ? 'animate-spin' : ''}`} />
-          {locating ? t('map.locating') : t('map.center')}
         </button>
+        {tracking && <p className="mt-1 rounded-lg bg-ink-950/80 px-2.5 py-1 text-[10px] text-neutral-300 backdrop-blur">{t('map.trackSavedOnMove')}</p>}
       </div>
 
       {locateError && (
-        <p className="rounded-xl border border-red-500/50 bg-red-500/10 px-3.5 py-2.5 text-sm text-red-300">
+        <div className="absolute inset-x-3 top-[150px] z-[620] rounded-xl border border-red-500/50 bg-red-500/10 px-3.5 py-2.5 text-sm text-red-300 backdrop-blur">
           {locateError}
-        </p>
+        </div>
       )}
-
-      {withCoords.length > 0 && (
-        <ul className="space-y-2">
-          {withCoords.map((f) => (
-            <li
-              key={f.id}
-              className="flex items-center gap-3 rounded-xl border border-ink-600/60 bg-ink-800/70 px-3.5 py-2.5"
-            >
-              <MapPin className="h-4 w-4 shrink-0 text-gold-400" />
-              <span className="min-w-0 flex-1 truncate font-semibold text-neutral-100">{f.name}</span>
-              <span className="font-mono text-xs text-neutral-400">
-                {f.lat!.toFixed(4)}, {f.lon!.toFixed(4)}
-              </span>
-            </li>
-          ))}
-        </ul>
-      )}
-
-      {zonesOn && <p className="text-[11px] text-neutral-500">{t('map.testZones')}</p>}
     </div>
   );
 }

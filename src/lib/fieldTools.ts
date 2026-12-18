@@ -17,11 +17,13 @@ export function WmsLayer({
   url,
   layers,
   visible,
+  opacity = 0.8,
   onStatus,
 }: {
   url: string;
   layers: string;
   visible: boolean;
+  opacity?: number;
   onStatus?: (s: LayerStatus) => void;
 }) {
   const map = useMap();
@@ -34,7 +36,7 @@ export function WmsLayer({
       format: 'image/png',
       transparent: true,
       version: '1.1.1',
-      opacity: 0.8,
+      opacity,
       attribution: 'GUGiK / GDOŚ',
     });
     let settled = false;
@@ -60,6 +62,10 @@ export function WmsLayer({
       layerRef.current = null;
     };
   }, [map, url, layers, visible, onStatus]);
+
+  useEffect(() => {
+    layerRef.current?.setOpacity(opacity);
+  }, [opacity]);
 
   return null;
 }
