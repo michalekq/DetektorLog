@@ -15,6 +15,7 @@ import {
   Square,
   Timer,
   Trash2,
+  X,
 } from 'lucide-react';
 import type { FindItem } from '@/types';
 import { FindPhoto } from '@/components/FindPhoto';
@@ -26,7 +27,6 @@ import { cacheBboxTiles } from '@/lib/tileCache';
 import { loadCachedAreas, saveCachedArea, removeCachedArea, type CachedArea } from '@/lib/areas';
 import { OldMapOverlay, OldMapPanel, BASE_SIZE_DEG, type OldMapLayer } from '@/components/OldMapOverlay';
 import {
-  DEMO_ZONES,
   GUGIK_WMS_URL,
   GUGIK_LAYERS,
   GDOS_WMS_URL,
@@ -38,6 +38,7 @@ import {
   useDeviceHeading,
   useGpsHeading,
   useZoneAlerts,
+  useOverpassZones,
   type LayerStatus,
   type RestrictedZone,
 } from '@/lib/fieldTools';
@@ -128,16 +129,19 @@ function TrackPolyline({ points }: { points: { lat: number; lon: number }[] }) {
   return null;
 }
 
-function MapCenterTracker({ onCenter }: { onCenter: (c: { lat: number; lng: number }) => void }) {
+function MapCenterTracker({ onCenter, onMoveEnd }: { onCenter: (c: { lat: number; lng: number }) => void; onMoveEnd: (c: { lat: number; lng: number }) => void }) {
   const map = useMap();
   useEffect(() => {
     const report = () => onCenter(map.getCenter());
+    const reportEnd = () => onMoveEnd(map.getCenter());
     report();
     map.on('move', report);
+    map.on('moveend', reportEnd);
     return () => {
       map.off('move', report);
+      map.off('moveend', reportEnd);
     };
-  }, [map, onCenter]);
+  }, [map, onCenter, onMoveEnd]);
   return null;
 }
 
@@ -393,7 +397,13 @@ export function MapView({ finds }: MapViewProps) {
   const distanceToCar = car && myPos ? getDistance(myPos, car) : null;
   const bearingToCar = car && myPos ? getBearing(myPos, car) : null;
 
-  const activeZones = useMemo(() => DEMO_ZONES.filter((z) => !mutedZones.includes(z.name)), [mutedZones]);
+  const [viewCenter, setViewCenter] = useState<{ lat: number; lon: number } | null>(null);
+  const { zones: overpassZones, status: zonesFetchStatus } = useOverpassZones(viewCenter);
+
+  const activeZones = useMemo(
+    () => overpassZones.filter((z) => !mutedZones.includes(`${z.lat},${z.lon}`)),
+    [overpassZones, mutedZones]
+  );
 
   const toggleZoneMute = (name: string) =>
     setMutedZones((prev) => {
@@ -432,7 +442,7 @@ export function MapView({ finds }: MapViewProps) {
     });
 
   const testZoneAlert = () => {
-    setZoneAlert(`${t('map.zoneNear')}: ${DEMO_ZONES[0].name}`);
+    setZoneAlert(`${t('map.zoneNear')}: ${activeZones[0]?.name ?? '—'}`);
     navigator.vibrate?.([300, 150, 300, 150, 300]);
     window.setTimeout(() => setZoneAlert(null), 6000);
   };
@@ -630,8 +640,12 @@ export function MapView({ finds }: MapViewProps) {
     <div className="relative -mx-4 -mb-24 h-[calc(100dvh-48px)] overflow-hidden">
       {/* Full-screen map */}
       <div
-        className="absolute inset-0 z-0 h-full w-full transition-transform duration-500"
-        style={tilt3d ? { perspective: '900px', transform: 'rotateX(28deg) scale(1.18)', transformOrigin: '50% 75%' } : undefined}
+        className="absolute inset-0 z-0 h-full w-full"
+        style={
+          tilt3d
+            ? { perspective: '900px', transform: 'rotateX(30deg) scale(1.35)', transformOrigin: '50% 80%', willChange: 'transform', transition: 'transform 500ms ease' }
+            : { transform: 'none', perspective: 'none', willChange: 'auto', transition: 'none' }
+        }
       >
       <MapContainer center={center} zoom={13} className="absolute inset-0 h-full w-full" attributionControl={false}>
         <TileLayer
@@ -651,7 +665,10 @@ export function MapView({ finds }: MapViewProps) {
         <FlyTo target={target} />
         <TrackPolyline points={trackPoints} />
         <SelectionRectangle bounds={selection} selecting={selecting} onCommit={(b) => setSelection(b)} />
-        <MapCenterTracker onCenter={(c) => (mapCenterRef.current = c)} />
+        <MapCenterTracker
+          onCenter={(c) => (mapCenterRef.current = c)}
+          onMoveEnd={(c) => setViewCenter({ lat: c.lat, lon: c.lng })}
+        />
         <ZoneMarkers zones={activeZones} onPick={setSheetZone} />
         {car && <CarMarker lat={car.lat} lon={car.lon} />}
         {myPos && <MyPositionMarker lat={myPos.lat} lon={myPos.lon} />}
@@ -1012,9 +1029,12 @@ export function MapView({ finds }: MapViewProps) {
       )}
 
       {/* Zone detail bottom sheet */}
-      {sheetZone && (
+      {sheetZone && (() => {
+        const ref = myPos ?? (mapCenterRef.current ? { lat: mapCenterRef.current.lat, lon: mapCenterRef.current.lng } : null);
+        const dist = ref ? getDistance(ref, sheetZone) : null;
+        return (
         <div className="fixed inset-x-0 bottom-0 z-[920] mx-auto max-w-md px-3 pb-24">
-          <div className="animate-fade-up rounded-2xl border-2 border-gold-500/60 bg-ink-900/97 p-4 shadow-2xl shadow-black/70 backdrop-blur-md">
+          <div className="animate-fade-up rounded-2xl border-2 border-gold-500/60 bg-ink-900/80 p-4 shadow-2xl shadow-black/70 backdrop-blur-md">
             <div className="flex items-start justify-between gap-2">
               <div className="flex flex-wrap items-center gap-1.5">
                 <span className="rounded-full bg-red-600 px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wide text-white">
@@ -1030,12 +1050,19 @@ export function MapView({ finds }: MapViewProps) {
                 aria-label={t('col.close')}
                 className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full border ${GLASS} text-neutral-200`}
               >
-                <ChevronDown className="h-4 w-4 rotate-180" />
+                <X className="h-4 w-4" />
               </button>
             </div>
 
             <h3 className="mt-2.5 text-base font-extrabold text-neutral-50">{sheetZone.name}</h3>
-            <p className="text-xs font-semibold text-neutral-400">{hud?.place ?? ''}</p>
+            <p className="text-xs font-semibold text-neutral-400">
+              {t(`zone.type.${sheetZone.type}`)}
+              {dist != null && (
+                <span className="ml-2 font-mono text-gold-400">
+                  {dist >= 1000 ? `${(dist / 1000).toFixed(2)} km` : `${Math.round(dist)} m`}
+                </span>
+              )}
+            </p>
 
             <div className="mt-2.5 rounded-xl border border-orange-500/60 bg-orange-500/10 px-3 py-2">
               <p className="text-[11px] font-bold leading-snug text-orange-300">
@@ -1064,12 +1091,12 @@ export function MapView({ finds }: MapViewProps) {
               </div>
             </dl>
 
-            {mutedZones.includes(sheetZone.name) ? (
+            {mutedZones.includes(`${sheetZone.lat},${sheetZone.lon}`) ? (
               <p className="mt-3 text-center text-[11px] font-bold text-moss-500">{t('zone.muted')}</p>
             ) : (
               <button
                 type="button"
-                onClick={() => toggleZoneMute(sheetZone.name)}
+                onClick={() => toggleZoneMute(`${sheetZone.lat},${sheetZone.lon}`)}
                 className="mt-3 w-full rounded-xl border border-ink-600 bg-ink-800 py-2.5 text-xs font-extrabold text-neutral-200 transition active:scale-[0.98]"
               >
                 <Siren className="mr-1.5 inline h-3.5 w-3.5" />
@@ -1078,7 +1105,8 @@ export function MapView({ finds }: MapViewProps) {
             )}
           </div>
         </div>
-      )}
+        );
+      })()}
 
       {/* Bottom-left expedition pill */}
       <div className="absolute bottom-[92px] left-3 z-[600]">

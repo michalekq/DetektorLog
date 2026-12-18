@@ -73,21 +73,118 @@ export function WmsLayer({
   return null;
 }
 
+export type ZoneType =
+  | 'AZP'
+  | 'park'
+  | 'rezerwat'
+  | 'cmentarz'
+  | 'archaeological'
+  | 'fortification'
+  | 'tumulus'
+  | 'heritage'
+  | 'protected';
+
 export interface RestrictedZone {
   lat: number;
   lon: number;
+  /** Buffer radius drawn/alerted around the site (m). */
   radiusM: number;
   name: string;
-  type: 'AZP' | 'park' | 'rezerwat' | 'cmentarz';
+  type: ZoneType;
 }
 
-/** Demo protected zones in central Poland (AZP, parks, war cemeteries). */
-export const DEMO_ZONES: RestrictedZone[] = [
-  { lat: 52.248, lon: 21.0105, radiusM: 800, name: 'Rezerwat Olszynka Grochowska', type: 'rezerwat' },
-  { lat: 52.05, lon: 21.56, radiusM: 1500, name: 'AZP 52-38/12 (stanowisko)', type: 'AZP' },
-  { lat: 52.406, lon: 20.925, radiusM: 1000, name: 'Cmentarz wojenny 1915', type: 'cmentarz' },
-  { lat: 52.23, lon: 21.01, radiusM: 2000, name: 'Park Narodowy (strefa buforowa)', type: 'park' },
-];
+const OVERPASS_URL = 'https://overpass-api.de/api/interpreter';
+
+interface OverpassElement {
+  lat?: number;
+  lon?: number;
+  center?: { lat: number; lon: number };
+  tags?: Record<string, string>;
+}
+
+function classifyZone(tags: Record<string, string>): ZoneType {
+  if (tags.boundary === 'protected_area') return 'protected';
+  if (tags.site_type === 'fortification') return 'fortification';
+  if (tags.site_type === 'tumulus') return 'tumulus';
+  if (tags.historic === 'archaeological_site') return 'archaeological';
+  return 'heritage';
+}
+
+/**
+ * Fetches real protected areas and archaeological sites around the map center
+ * from the free Overpass API (works worldwide, radius in meters).
+ */
+export function useOverpassZones(
+  center: { lat: number; lon: number } | null,
+  radiusM = 15000
+): { zones: RestrictedZone[]; status: 'idle' | 'loading' | 'ready' | 'error' } {
+  const [zones, setZones] = useState<RestrictedZone[]>([]);
+  const [status, setStatus] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
+  const lastCenterRef = useRef<{ lat: number; lon: number } | null>(null);
+
+  useEffect(() => {
+    if (!center) return;
+    const last = lastCenterRef.current;
+    if (last && getDistance(last, center) < 2000) return;
+    const id = window.setTimeout(async () => {
+      lastCenterRef.current = { lat: center.lat, lon: center.lon };
+      setStatus('loading');
+      const around = `(around:${radiusM},${center.lat.toFixed(5)},${center.lon.toFixed(5)})`;
+      const query = `[out:json][timeout:25];(
+        node["historic"="archaeological_site"]${around};
+        way["historic"="archaeological_site"]${around};
+        node["site_type"~"^(fortification|tumulus)$"]${around};
+        way["site_type"~"^(fortification|tumulus)$"]${around};
+        node["heritage"]${around};
+        way["heritage"]${around};
+        relation["boundary"="protected_area"]${around};
+      );out center tags;`;
+      try {
+        const res = await fetch(OVERPASS_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: `data=${encodeURIComponent(query)}`,
+        });
+        if (!res.ok) throw new Error(`overpass ${res.status}`);
+        const data = (await res.json()) as { elements?: OverpassElement[] };
+        const seen = new Set<string>();
+        const out: RestrictedZone[] = [];
+        for (const el of data.elements ?? []) {
+          const p =
+            el.lat != null && el.lon != null
+              ? { lat: el.lat, lon: el.lon }
+              : el.center;
+          if (!p) continue;
+          const tags = el.tags ?? {};
+          const name =
+            tags.name ??
+            tags.ref ??
+            tags.archaeological_site ??
+            tags.site_type ??
+            tags.heritage ??
+            '';
+          const key = `${p.lat.toFixed(5)},${p.lon.toFixed(5)},${name}`;
+          if (seen.has(key)) continue;
+          seen.add(key);
+          out.push({
+            lat: p.lat,
+            lon: p.lon,
+            radiusM: 150,
+            name: name || '—',
+            type: classifyZone(tags),
+          });
+        }
+        setZones(out);
+        setStatus('ready');
+      } catch {
+        setStatus('error');
+      }
+    }, 600);
+    return () => window.clearTimeout(id);
+  }, [center, radiusM]);
+
+  return { zones, status };
+}
 
 function playAlertSound(): void {
   try {
