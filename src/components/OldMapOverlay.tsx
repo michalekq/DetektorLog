@@ -55,6 +55,12 @@ export function OldMapOverlay({
         interactive: true,
       }).addTo(map);
       overlayRef.current = overlay;
+      const el = overlay.getElement();
+      if (el) {
+        el.style.pointerEvents = 'auto';
+        el.style.zIndex = '600';
+        el.style.touchAction = 'none';
+      }
     };
     img.src = layer.imageUrl;
 
@@ -85,11 +91,12 @@ export function OldMapOverlay({
     overlay.setBounds(bounds);
   }, [layer.lat, layer.lon, layer.sizeDeg]);
 
-  // One-finger drag moves the overlay across the base map while align mode is on.
+  // One-finger drag on the overlay image itself while align mode is on.
   useEffect(() => {
     const mapEl = map.getContainer();
     let active = false;
     let lastCenter: L.LatLng | null = null;
+    let dragging = false;
 
     const centerOf = (touches: Touch[]) => {
       const pts = touches.map((t) => map.mouseEventToLatLng(t as unknown as MouseEvent));
@@ -111,47 +118,82 @@ export function OldMapOverlay({
       );
     };
 
-    const onStart = (e: TouchEvent) => {
-      if (!active || e.touches.length !== 1) return;
-      const overlayElement = overlayRef.current?.getElement();
-      if (overlayElement && e.target !== overlayElement && !overlayElement.contains(e.target as Node)) return;
-      e.preventDefault();
-      lastCenter = centerOf(Array.from(e.touches));
+    const onImg = (target: EventTarget | null) => {
+      const el = overlayRef.current?.getElement();
+      return !!el && (target === el || el.contains(target as Node));
     };
-    const onMove = (e: TouchEvent) => {
-      if (!active || e.touches.length !== 1 || !lastCenter) return;
+
+    const startAt = (clientX: number, clientY: number, e: Event) => {
       e.preventDefault();
-      const c = centerOf(Array.from(e.touches));
+      lastCenter = map.containerPointToLatLng(L.point(clientX - mapEl.getBoundingClientRect().left, clientY - mapEl.getBoundingClientRect().top));
+      dragging = true;
+    };
+
+    const moveAt = (clientX: number, clientY: number, e: Event) => {
+      if (!dragging || !lastCenter) return;
+      e.preventDefault();
+      const c = map.containerPointToLatLng(L.point(clientX - mapEl.getBoundingClientRect().left, clientY - mapEl.getBoundingClientRect().top));
       const cur = layerRef.current;
       const next = { ...cur, lat: cur.lat + (c.lat - lastCenter.lat), lon: cur.lon + (c.lng - lastCenter.lng) };
       layerRef.current = next;
       lastCenter = c;
       applyBounds(next);
     };
-    const onEnd = () => {
+
+    const endDrag = () => {
+      if (!dragging) return;
+      dragging = false;
       lastCenter = null;
       if (active) onChange(layerRef.current);
+    };
+
+    const onTouchStart = (e: TouchEvent) => {
+      if (!active || e.touches.length !== 1 || !onImg(e.target)) return;
+      startAt(e.touches[0].clientX, e.touches[0].clientY, e);
+    };
+    const onTouchMove = (e: TouchEvent) => {
+      if (!active || e.touches.length !== 1) return;
+      moveAt(e.touches[0].clientX, e.touches[0].clientY, e);
+    };
+    const onMouseDown = (e: MouseEvent) => {
+      if (!active || !onImg(e.target)) return;
+      startAt(e.clientX, e.clientY, e);
+    };
+    const onMouseMove = (e: MouseEvent) => {
+      if (!active) return;
+      moveAt(e.clientX, e.clientY, e);
     };
 
     const setAlign = (e: Event) => {
       active = (e as CustomEvent<boolean>).detail;
       mapEl.style.touchAction = active ? 'none' : '';
+      const el = overlayRef.current?.getElement();
+      if (el) {
+        el.style.pointerEvents = 'auto';
+        el.style.zIndex = '600';
+        el.style.touchAction = 'none';
+      }
       if (active) map.dragging.disable();
       else map.dragging.enable();
     };
 
     window.addEventListener('oldmap-align', setAlign);
-    mapEl.addEventListener('touchstart', onStart, { passive: false });
-    mapEl.classList.toggle('old-map-aligning', active);
-    mapEl.addEventListener('touchmove', onMove, { passive: false });
-    mapEl.addEventListener('touchend', onEnd);
-    mapEl.addEventListener('touchcancel', onEnd);
+    mapEl.addEventListener('touchstart', onTouchStart, { passive: false });
+    mapEl.addEventListener('touchmove', onTouchMove, { passive: false });
+    mapEl.addEventListener('touchend', endDrag);
+    mapEl.addEventListener('touchcancel', endDrag);
+    mapEl.addEventListener('mousedown', onMouseDown);
+    mapEl.addEventListener('mousemove', onMouseMove);
+    mapEl.addEventListener('mouseup', endDrag);
     return () => {
       window.removeEventListener('oldmap-align', setAlign);
-      mapEl.removeEventListener('touchstart', onStart);
-      mapEl.removeEventListener('touchmove', onMove);
-      mapEl.removeEventListener('touchend', onEnd);
-      mapEl.removeEventListener('touchcancel', onEnd);
+      mapEl.removeEventListener('touchstart', onTouchStart);
+      mapEl.removeEventListener('touchmove', onTouchMove);
+      mapEl.removeEventListener('touchend', endDrag);
+      mapEl.removeEventListener('touchcancel', endDrag);
+      mapEl.removeEventListener('mousedown', onMouseDown);
+      mapEl.removeEventListener('mousemove', onMouseMove);
+      mapEl.removeEventListener('mouseup', endDrag);
       map.dragging.enable();
       mapEl.classList.remove('old-map-aligning');
     };
