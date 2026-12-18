@@ -3,9 +3,12 @@ import { CalendarDays, ChevronRight, Gift, Search, Signal } from 'lucide-react';
 import {
   CATEGORIES,
   CATEGORY_META,
+  categoryName,
   metalFromVdi,
+  terrainName,
   type Category,
   type FindItem,
+  type Lang,
 } from '@/types';
 import { FindPhoto } from '@/components/FindPhoto';
 import { VoiceNotePlayer } from '@/components/VoiceNotePlayer';
@@ -31,7 +34,7 @@ const dateFormatter = new Intl.DateTimeFormat('pl-PL', {
 });
 
 export function CollectionView({ finds, onDelete, onUpdate }: CollectionViewProps) {
-  const { t } = useSettings();
+  const { t, lang } = useSettings();
   const { hasFeature, openPricing } = useLicense();
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<Category | null>(null);
@@ -60,7 +63,13 @@ export function CollectionView({ finds, onDelete, onUpdate }: CollectionViewProp
     setPostcardBusy(true);
     try {
       const photoUrl = await resolvePhotoUrl(item);
-      const url = await generatePostcard(item, photoUrl);
+      const url = await generatePostcard(
+        item,
+        photoUrl,
+        lang as Lang,
+        t('postcard.footer'),
+        t('postcard.subtitle')
+      );
       setPostcardUrl(url);
     } catch {
       // button re-enables
@@ -93,7 +102,7 @@ export function CollectionView({ finds, onDelete, onUpdate }: CollectionViewProp
         {CATEGORIES.map((c) => (
           <FilterChip
             key={c}
-            label={c}
+            label={categoryName(c, lang as Lang)}
             active={filter === c}
             onClick={() => setFilter(filter === c ? null : c)}
           />
@@ -110,7 +119,7 @@ export function CollectionView({ finds, onDelete, onUpdate }: CollectionViewProp
       ) : (
         <ul className="space-y-3">
           {filtered.map((f) => {
-            const metal = metalFromVdi(f.vdi);
+            const metal = metalFromVdi(f.vdi, lang as Lang);
             return (
               <li key={f.id}>
                 <button
@@ -274,7 +283,7 @@ function DetailDrawer({
   postcardBusy: boolean;
   postcardAllowed: boolean;
 }) {
-  const { t } = useSettings();
+  const { t, lang } = useSettings();
   const [editing, setEditing] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [name, setName] = useState(item.name);
@@ -283,7 +292,7 @@ function DetailDrawer({
   const [depth, setDepth] = useState(item.depthCm);
   const [terrain, setTerrain] = useState(item.terrain);
   const [note, setNote] = useState(item.note);
-  const metal = metalFromVdi(item.vdi);
+  const metal = metalFromVdi(item.vdi, lang as Lang);
 
   const save = () => {
     onUpdate({
@@ -345,7 +354,7 @@ function DetailDrawer({
                         : 'border border-ink-600 bg-ink-700 text-neutral-200'
                     }`}
                   >
-                    {c}
+                    {categoryName(c, lang as Lang)}
                   </button>
                 ))}
               </div>
@@ -363,8 +372,8 @@ function DetailDrawer({
                 onChange={(e) => setVdi(Number(e.target.value))}
                 className="w-full accent-gold-500"
               />
-              <p className="mt-1 text-xs font-semibold" style={{ color: metalFromVdi(vdi).color }}>
-                {metalFromVdi(vdi).label}
+              <p className="mt-1 text-xs font-semibold" style={{ color: metalFromVdi(vdi, lang as Lang).color }}>
+                {metalFromVdi(vdi, lang as Lang).label}
               </p>
             </div>
             <div>
@@ -395,7 +404,7 @@ function DetailDrawer({
                         : 'border border-ink-600 bg-ink-700 text-neutral-200'
                     }`}
                   >
-                    {ter}
+                    {terrainName(ter, lang as Lang)}
                   </button>
                 ))}
               </div>
@@ -456,13 +465,13 @@ function DetailDrawer({
                 <p className="text-xs font-semibold uppercase tracking-wide text-neutral-400">
                   {t('add.category')}
                 </p>
-                <p className="mt-0.5 font-bold text-neutral-100">{item.category}</p>
+                <p className="mt-0.5 font-bold text-neutral-100">{categoryName(item.category, lang as Lang)}</p>
               </div>
               <div className="rounded-xl border border-ink-600/60 bg-ink-800 p-3">
                 <p className="text-xs font-semibold uppercase tracking-wide text-neutral-400">
                   {t('col.terrain')}
                 </p>
-                <p className="mt-0.5 font-bold text-neutral-100">{item.terrain}</p>
+                <p className="mt-0.5 font-bold text-neutral-100">{terrainName(item.terrain, lang as Lang)}</p>
               </div>
             </div>
             {item.note && (

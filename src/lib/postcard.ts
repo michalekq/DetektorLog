@@ -1,4 +1,4 @@
-import { CATEGORY_META, metalFromVdi, type FindItem } from '@/types';
+import { CATEGORY_META, categoryName, terrainName, metalFromVdi, type FindItem, type Lang } from '@/types';
 import { getBlob } from '@/lib/db';
 
 export function isProPostcard(): boolean {
@@ -9,8 +9,9 @@ export function isProPostcard(): boolean {
   }
 }
 
-function formatDate(iso: string): string {
-  return new Intl.DateTimeFormat('pl-PL', {
+function formatDate(iso: string, lang: Lang): string {
+  const locale = lang === 'pl' ? 'pl-PL' : lang === 'de' ? 'de-DE' : lang === 'uk' ? 'uk-UA' : 'en-GB';
+  return new Intl.DateTimeFormat(locale, {
     day: '2-digit',
     month: 'long',
     year: 'numeric',
@@ -47,7 +48,10 @@ function wrapText(
  */
 export async function generatePostcard(
   item: FindItem,
-  photoUrl: string | null
+  photoUrl: string | null,
+  lang: Lang = 'pl',
+  footer = 'DetektorLog',
+  subtitle = 'DZIENNIK POSZUKIWACZA'
 ): Promise<string> {
   const W = 720;
   const H = 960;
@@ -55,7 +59,7 @@ export async function generatePostcard(
   canvas.width = W;
   canvas.height = H;
   const ctx = canvas.getContext('2d');
-  if (!ctx) throw new Error('Canvas niedostępny');
+  if (!ctx) throw new Error('Canvas unavailable');
 
   // Background
   ctx.fillStyle = '#0F1115';
@@ -87,7 +91,7 @@ export async function generatePostcard(
   ctx.fillText('DetektorLog', 92, 42);
   ctx.font = '600 16px Inter, sans-serif';
   ctx.fillStyle = '#9ca3af';
-  ctx.fillText('DZIENNIK POSZUKIWACZA', 92, 66);
+  ctx.fillText(subtitle, 92, 66);
 
   // Photo area (with golden frame)
   const photoTop = 102;
@@ -151,7 +155,7 @@ export async function generatePostcard(
   let y = infoTop + Math.max(1, nameLines.length) * 46 + 12;
 
   // VDI chip with metal label
-  const metal = metalFromVdi(item.vdi);
+  const metal = metalFromVdi(item.vdi, lang);
   ctx.font = '700 24px Inter, sans-serif';
   const chip1 = `VDI ${item.vdi} • ${metal.label}`;
   const chip2 = `${item.depthCm} cm`;
@@ -174,7 +178,7 @@ export async function generatePostcard(
   // Category + terrain + date
   ctx.font = '500 24px Inter, sans-serif';
   ctx.fillStyle = '#9ca3af';
-  ctx.fillText(`${item.category} • ${item.terrain} • ${formatDate(item.createdAt)}`, 40, y);
+  ctx.fillText(`${categoryName(item.category, lang)} • ${terrainName(item.terrain, lang)} • ${formatDate(item.createdAt, lang)}`, 40, y);
 
   // ── Bottom watermark ──
   ctx.fillStyle = 'rgba(15,17,21,0.85)';
@@ -183,7 +187,7 @@ export async function generatePostcard(
   ctx.textAlign = 'right';
   ctx.textBaseline = 'middle';
   ctx.fillStyle = isProPostcard() ? '#EED88A' : '#b9bfc9';
-  ctx.fillText('Wygenerowano w aplikacji DetektorLog.pl', W - 28, H - 32);
+  ctx.fillText(footer, W - 28, H - 32);
   ctx.textAlign = 'left';
   ctx.textBaseline = 'alphabetic';
 

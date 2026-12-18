@@ -156,6 +156,7 @@ function weatherIcon(codeHint: WeatherData['temperature'], humidity: number) {
 }
 
 export function FieldWidget({ lat, lon }: FieldWidgetProps) {
+  const { t } = useSettings();
   const [weather, setWeather] = useState<WeatherData | null>(null);
   const [failed, setFailed] = useState(false);
 
@@ -195,11 +196,11 @@ export function FieldWidget({ lat, lon }: FieldWidgetProps) {
         </div>
       ) : failed ? (
         <div className="px-3 py-2 text-[12px] font-medium text-neutral-400">
-          Pogoda niedostępna offline
+          {t('weather.offline')}
         </div>
       ) : (
         <div className="flex items-center gap-2 px-3 py-2 text-[12px] font-medium text-neutral-400">
-          <Loader2 className="h-4 w-4 animate-spin text-gold-500" /> Sprawdzam warunki terenowe…
+          <Loader2 className="h-4 w-4 animate-spin text-gold-500" /> {t('weather.checking')}
         </div>
       )}
     </div>

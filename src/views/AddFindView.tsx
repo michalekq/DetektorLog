@@ -9,8 +9,10 @@ import {
 import {
   CATEGORIES,
   TERRAINS,
+  categoryName,
   metalFromVdi,
   metalExamples,
+  terrainName,
   type Category,
   type FindItem,
   type Terrain,
@@ -23,6 +25,14 @@ import { VideoRecorder } from '@/components/VideoRecorder';
 import { SpeechDictation } from '@/components/SpeechDictation';
 import { useLicense } from '@/lib/useLicense';
 import { useSettings } from '@/lib/i18n';
+import {
+  addGear,
+  gearLabel,
+  loadActiveGearId,
+  loadGear,
+  saveActiveGearId,
+  type Gear,
+} from '@/lib/gear';
 
 const MAX_VIDEO_S = 60;
 
@@ -37,7 +47,7 @@ function newId() {
 }
 
 export function AddFindView({ onAdd, photosUsed, photoLimit }: AddFindViewProps) {
-  const { t } = useSettings();
+  const { t, lang } = useSettings();
   const { hasFeature, openPricing } = useLicense();
   const videoAllowed = hasFeature('video');
   const quotaFull = photoLimit != null && photosUsed >= photoLimit;
@@ -54,6 +64,8 @@ export function AddFindView({ onAdd, photosUsed, photoLimit }: AddFindViewProps)
   const [audioId, setAudioId] = useState<string | undefined>();
   const [audioSeconds, setAudioSeconds] = useState<number | undefined>();
   const [gps, setGps] = useState<GeoPosition | null>(null);
+  const [gearList, setGearList] = useState<Gear[]>(() => loadGear());
+  const [gearId, setGearId] = useState<string | undefined>(() => loadActiveGearId() ?? undefined);
   const [gpsLoading, setGpsLoading] = useState(false);
   const [gpsError, setGpsError] = useState<string | null>(null);
   const [recording, setRecording] = useState(false);
@@ -132,6 +144,7 @@ export function AddFindView({ onAdd, photosUsed, photoLimit }: AddFindViewProps)
       videoId,
       lat: gps?.lat,
       lon: gps?.lon,
+      gearId,
       createdAt: now,
       updatedAt: now,
     };
@@ -304,7 +317,7 @@ export function AddFindView({ onAdd, photosUsed, photoLimit }: AddFindViewProps)
                     : 'border border-ink-600 bg-ink-700 text-neutral-200'
                 }`}
               >
-                {c}
+                {categoryName(c, lang)}
               </button>
             ))}
           </div>
@@ -327,7 +340,7 @@ export function AddFindView({ onAdd, photosUsed, photoLimit }: AddFindViewProps)
             <p className="text-sm font-bold" style={{ color: metal.color }}>
               {metal.label}
             </p>
-            <p className="text-[11px] text-neutral-400">{metalExamples(vdi)}</p>
+            <p className="text-[11px] text-neutral-400">{metalExamples(vdi, lang)}</p>
           </div>
         </div>
         <label className="block">
@@ -359,7 +372,7 @@ export function AddFindView({ onAdd, photosUsed, photoLimit }: AddFindViewProps)
                     : 'border border-ink-600 bg-ink-700 text-neutral-200'
                 }`}
               >
-                {ter}
+                {terrainName(ter, lang)}
               </button>
             ))}
           </div>
@@ -394,6 +407,46 @@ export function AddFindView({ onAdd, photosUsed, photoLimit }: AddFindViewProps)
           </p>
         )}
         <p className="text-xs text-neutral-400">{t('add.autoTime')}</p>
+        <div>
+          <span className="mb-1.5 block text-sm font-medium text-neutral-300">{t('equip.choose')}</span>
+          {gearList.length === 0 ? (
+            <p className="text-xs text-neutral-500">{t('equip.empty')}</p>
+          ) : (
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setGearId(undefined);
+                  saveActiveGearId(null);
+                }}
+                className={`rounded-full px-3.5 py-2 text-xs font-bold transition active:scale-95 ${
+                  gearId == null
+                    ? 'bg-moss-600 text-white'
+                    : 'border border-ink-600 bg-ink-700 text-neutral-200'
+                }`}
+              >
+                {t('equip.none')}
+              </button>
+              {gearList.map((g) => (
+                <button
+                  key={g.id}
+                  type="button"
+                  onClick={() => {
+                    setGearId(g.id);
+                    saveActiveGearId(g.id);
+                  }}
+                  className={`rounded-full px-3.5 py-2 text-xs font-bold transition active:scale-95 ${
+                    gearId === g.id
+                      ? 'bg-moss-600 text-white'
+                      : 'border border-ink-600 bg-ink-700 text-neutral-200'
+                  }`}
+                >
+                  {gearLabel(g)}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
       </section>
 
       {/* Note */}

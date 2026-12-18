@@ -1,20 +1,32 @@
-import { useState } from 'react';
-import { BarChart3, Crown, Hammer, Map, PlusCircle, SquareStack } from 'lucide-react';
+import { useState, useEffect } from 'react';
+import {
+  BarChart3,
+  Crown,
+  Hammer,
+  Map,
+  PlusCircle,
+  Settings as SettingsIcon,
+  SquareStack,
+} from 'lucide-react';
 import type { FindItem } from '@/types';
 import { saveFinds, seedFindsIfEmpty } from '@/lib/storage';
 import { LicenseProvider } from '@/lib/license';
 import { useLicense } from '@/lib/useLicense';
 import { photoQuota } from '@/lib/plans';
 import { SettingsProvider, useSettings } from '@/lib/i18n';
+import { AuthProvider, useAuth } from '@/lib/auth';
+import { syncSubscription } from '@/lib/syncSubscription';
 import { LangSwitch, NightModeToggle } from '@/components/TopBar';
 import { PricingSheet } from '@/components/PricingSheet';
+import { LegalGate, legalAccepted } from '@/components/LegalGate';
 import { AddFindView } from '@/views/AddFindView';
 import { CollectionView } from '@/views/CollectionView';
 import { MapView } from '@/views/MapView';
 import { StatsView } from '@/views/StatsView';
 import { ToolsView } from '@/views/ToolsView';
+import { SettingsView } from '@/views/SettingsView';
 
-type Tab = 'add' | 'collection' | 'map' | 'tools' | 'stats';
+type Tab = 'add' | 'collection' | 'map' | 'tools' | 'stats' | 'settings';
 
 function loadInitialFinds(): FindItem[] {
   try {
@@ -27,8 +39,14 @@ function loadInitialFinds(): FindItem[] {
 function Shell() {
   const { t } = useSettings();
   const { openPricing, plan } = useLicense();
+  const { userId, email, ready } = useAuth();
+  const [legalOk, setLegalOk] = useState(legalAccepted);
   const [tab, setTab] = useState<Tab>('collection');
   const [finds, setFinds] = useState<FindItem[]>(loadInitialFinds);
+
+  useEffect(() => {
+    if (ready && userId && email) void syncSubscription(userId, email);
+  }, [ready, userId, email]);
 
   const quota = photoQuota(plan, finds);
 
@@ -56,6 +74,7 @@ function Shell() {
     { id: 'map', label: t('nav.map'), icon: <Map className="h-6 w-6" /> },
     { id: 'tools', label: t('nav.tools'), icon: <Hammer className="h-6 w-6" /> },
     { id: 'stats', label: t('nav.stats'), icon: <BarChart3 className="h-6 w-6" /> },
+    { id: 'settings', label: t('settings.open'), icon: <SettingsIcon className="h-6 w-6" /> },
   ];
 
   return (
@@ -77,13 +96,14 @@ function Shell() {
         {tab === 'map' && <MapView finds={finds} />}
         {tab === 'tools' && <ToolsView />}
         {tab === 'stats' && <StatsView finds={finds} />}
+        {tab === 'settings' && <SettingsView />}
       </main>
 
       <nav
         className="fixed inset-x-0 bottom-0 z-[900] mx-auto max-w-md border-t border-ink-600 bg-ink-900/95 backdrop-blur"
-        aria-label="Menu główne"
+        aria-label={t('nav.mainMenu')}
       >
-        <div className="grid grid-cols-6">
+        <div className="grid grid-cols-7">
           {TABS.map(({ id, label, icon }) => {
             const active = tab === id;
             return (
@@ -126,6 +146,7 @@ function Shell() {
       </nav>
 
       <PricingSheet />
+      {!legalOk && <LegalGate onAccepted={() => setLegalOk(true)} />}
     </div>
   );
 }
@@ -133,9 +154,11 @@ function Shell() {
 export default function App() {
   return (
     <SettingsProvider>
-      <LicenseProvider>
-        <Shell />
-      </LicenseProvider>
+      <AuthProvider>
+        <LicenseProvider>
+          <Shell />
+        </LicenseProvider>
+      </AuthProvider>
     </SettingsProvider>
   );
 }

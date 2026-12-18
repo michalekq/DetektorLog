@@ -45,6 +45,14 @@ async function loadPolishFont(doc: jsPDF): Promise<void> {
 }
 
 /** ASCII fallback: replace Polish diacritics when the embedded font fails to load. */
+function dateLocale(lang: string): string {
+  if (lang === 'de') return 'de-DE';
+  if (lang === 'uk') return 'uk-UA';
+  if (lang === 'en-US') return 'en-US';
+  if (lang === 'en') return 'en-GB';
+  return 'pl-PL';
+}
+
 function asciiSafe(text: string): string {
   if (robloxFontCache) return text;
   const map: Record<string, string> = {
@@ -56,7 +64,7 @@ function asciiSafe(text: string): string {
 
 export function ToolsView() {
   const { hasFeature, openPricing } = useLicense();
-  const { t } = useSettings();
+  const { t, lang } = useSettings();
   const toolsAllowed = hasFeature('tools');
 
   const [wkzName, setWkzName] = useState('');
@@ -130,19 +138,14 @@ export function ToolsView() {
       y += 20;
       doc.setFontSize(10);
       const body = doc.splitTextToSize(
-        asciiSafe(
-          'Niniejszym zwracam się z wnioskiem o wydanie pozwolenia na przeprowadzenie poszukiwań ' +
-            'zabytków archeologicznych na terenie opisanym powyżej, zgodnie z ustawą o ochronie ' +
-            'zabytków i opiece nad zabytkami. Zobowiązuję się do przestrzegania przepisów, ' +
-            'zgłaszania znalezisk oraz przywrócenia terenu do stanu pierwotnego.'
-        ),
+        asciiSafe(t('tools.wkzBody')),
         180
       ) as string[];
       doc.text(body, 14, y);
       y += body.length * 5 + 20;
-      doc.text(asciiSafe(`Data: ${new Date().toLocaleDateString('pl-PL')}`), 14, y);
-      doc.text(asciiSafe('Podpis: ________________'), 120, y);
-      doc.save('detektorlog-wniosek-wkz.pdf');
+      doc.text(asciiSafe(`${t('tools.pdfDate')} ${new Date().toLocaleDateString(dateLocale(lang))}`), 14, y);
+      doc.text(asciiSafe(`${t('tools.pdfSign')} ________________`), 120, y);
+      doc.save(lang === 'pl' ? 'detektorlog-wniosek-wkz.pdf' : 'detektorlog-permit-application.pdf');
     });
 
   const generateConsent = () =>
@@ -151,26 +154,24 @@ export function ToolsView() {
       await pdfHeader(doc, t('tools.consent'));
       doc.setFontSize(12);
       let y = 50;
-      doc.text(asciiSafe(`${t('tools.fullName')} (poszukiwacz): ${consentName || '________'}`), 14, y);
+      doc.text(asciiSafe(`${t('tools.fullName')} (${t('tools.searcher')}): ${consentName || '________'}`), 14, y);
       y += 12;
       doc.text(asciiSafe(`${t('tools.area')}: ${consentArea || '________'}`), 14, y);
       y += 20;
       doc.setFontSize(10);
       const body = doc.splitTextToSize(
-        asciiSafe(
-          'Ja, niżej podpisany/a właściciel/czka lub zarządca nieruchomości, wyrażam zgodę ' +
-            'na przeprowadzenie poszukiwań z użyciem wykrywacza metali na wskazowanym obszarze, ' +
-            'w terminie uzgodnionym indywidualnie. Zobowiązuję się do niezwłocznego zgłoszenia ' +
-            'znaleziska przedmiotu mogącego stanowić zabytek oraz do przywrócenia terenu ' +
-            'do stanu pierwotnego.'
-        ),
+        asciiSafe(t('tools.consentBody')),
         180
       ) as string[];
       doc.text(body, 14, y);
       y += body.length * 5 + 20;
-      doc.text(asciiSafe('Data: ____________'), 14, y);
-      doc.text(asciiSafe('Podpis właściciela: ________________'), 100, y);
-      doc.save('detektorlog-zgoda-wlasciciela.pdf');
+      doc.text(asciiSafe(`${t('tools.pdfDate')} ____________`), 14, y);
+      doc.text(asciiSafe(`${t('tools.pdfOwnerSign')} ________________`), 100, y);
+      doc.save(
+        lang === 'pl'
+          ? 'detektorlog-zgoda-wlasciciela.pdf'
+          : 'detektorlog-landowner-permission.pdf'
+      );
     });
 
   const docsLockedBanner = (
@@ -195,70 +196,103 @@ export function ToolsView() {
       <PrivacyLock />
       <h1 className="text-2xl font-extrabold tracking-tight text-neutral-50">{t('tools.title')}</h1>
 
-      {/* WKZ application (PRO+) */}
-      {docSection(
-        <div className="space-y-3">
-          <h2 className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-gold-400">
-            <FileText className="h-4 w-4" /> {t('tools.wkz')} {!toolsAllowed && <ProLockIcon />}
-          </h2>
-          <p className="text-xs text-neutral-400">{t('tools.wkzDesc')}</p>
-          <input
-            value={wkzName}
-            onChange={(e) => setWkzName(e.target.value)}
-            placeholder={t('tools.fullName')}
-            className="w-full rounded-xl border border-ink-600 bg-ink-900 px-3.5 py-2.5 text-sm text-neutral-100 placeholder-neutral-500 outline-none focus:border-gold-500"
-          />
-          <input
-            value={wkzAddress}
-            onChange={(e) => setWkzAddress(e.target.value)}
-            placeholder={t('tools.address')}
-            className="w-full rounded-xl border border-ink-600 bg-ink-900 px-3.5 py-2.5 text-sm text-neutral-100 placeholder-neutral-500 outline-none focus:border-gold-500"
-          />
-          <textarea
-            value={wkzArea}
-            onChange={(e) => setWkzArea(e.target.value)}
-            rows={2}
-            placeholder={t('tools.area')}
-            className="w-full resize-none rounded-xl border border-ink-600 bg-ink-900 px-3.5 py-2.5 text-sm text-neutral-100 placeholder-neutral-500 outline-none focus:border-gold-500"
-          />
-          <button
-            type="button"
-            onClick={generateWkz}
-            className="w-full rounded-xl bg-gradient-to-r from-gold-600 via-gold-400 to-gold-600 py-3 text-sm font-extrabold text-ink-950"
-          >
-            {t('tools.generate')}
-          </button>
-        </div>
-      )}
+      {/* WKZ application (PRO+) — PL only; EN gets a Landowner Permission Form */}
+      {lang === 'pl' ? (
+        <>
+          {docSection(
+            <div className="space-y-3">
+              <h2 className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-gold-400">
+                <FileText className="h-4 w-4" /> {t('tools.wkz')} {!toolsAllowed && <ProLockIcon />}
+              </h2>
+              <p className="text-xs text-neutral-400">{t('tools.wkzDesc')}</p>
+              <input
+                value={wkzName}
+                onChange={(e) => setWkzName(e.target.value)}
+                placeholder={t('tools.fullName')}
+                className="w-full rounded-xl border border-ink-600 bg-ink-900 px-3.5 py-2.5 text-sm text-neutral-100 placeholder-neutral-500 outline-none focus:border-gold-500"
+              />
+              <input
+                value={wkzAddress}
+                onChange={(e) => setWkzAddress(e.target.value)}
+                placeholder={t('tools.address')}
+                className="w-full rounded-xl border border-ink-600 bg-ink-900 px-3.5 py-2.5 text-sm text-neutral-100 placeholder-neutral-500 outline-none focus:border-gold-500"
+              />
+              <textarea
+                value={wkzArea}
+                onChange={(e) => setWkzArea(e.target.value)}
+                rows={2}
+                placeholder={t('tools.area')}
+                className="w-full resize-none rounded-xl border border-ink-600 bg-ink-900 px-3.5 py-2.5 text-sm text-neutral-100 placeholder-neutral-500 outline-none focus:border-gold-500"
+              />
+              <button
+                type="button"
+                onClick={generateWkz}
+                className="w-full rounded-xl bg-gradient-to-r from-gold-600 via-gold-400 to-gold-600 py-3 text-sm font-extrabold text-ink-950"
+              >
+                {t('tools.generate')}
+              </button>
+            </div>
+          )}
 
-      {/* Owner consent (PRO+) */}
-      {docSection(
-        <div className="space-y-3">
-          <h2 className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-gold-400">
-            <ScrollText className="h-4 w-4" /> {t('tools.consent')} {!toolsAllowed && <ProLockIcon />}
-          </h2>
-          <p className="text-xs text-neutral-400">{t('tools.consentDesc')}</p>
-          <input
-            value={consentName}
-            onChange={(e) => setConsentName(e.target.value)}
-            placeholder={t('tools.fullName')}
-            className="w-full rounded-xl border border-ink-600 bg-ink-900 px-3.5 py-2.5 text-sm text-neutral-100 placeholder-neutral-500 outline-none focus:border-gold-500"
-          />
-          <textarea
-            value={consentArea}
-            onChange={(e) => setConsentArea(e.target.value)}
-            rows={2}
-            placeholder={t('tools.area')}
-            className="w-full resize-none rounded-xl border border-ink-600 bg-ink-900 px-3.5 py-2.5 text-sm text-neutral-100 placeholder-neutral-500 outline-none focus:border-gold-500"
-          />
-          <button
-            type="button"
-            onClick={generateConsent}
-            className="w-full rounded-xl bg-moss-600 py-3 text-sm font-extrabold text-white"
-          >
-            {t('tools.generate')}
-          </button>
-        </div>
+          {/* Owner consent (PRO+) */}
+          {docSection(
+            <div className="space-y-3">
+              <h2 className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-gold-400">
+                <ScrollText className="h-4 w-4" /> {t('tools.consent')} {!toolsAllowed && <ProLockIcon />}
+              </h2>
+              <p className="text-xs text-neutral-400">{t('tools.consentDesc')}</p>
+              <input
+                value={consentName}
+                onChange={(e) => setConsentName(e.target.value)}
+                placeholder={t('tools.fullName')}
+                className="w-full rounded-xl border border-ink-600 bg-ink-900 px-3.5 py-2.5 text-sm text-neutral-100 placeholder-neutral-500 outline-none focus:border-gold-500"
+              />
+              <textarea
+                value={consentArea}
+                onChange={(e) => setConsentArea(e.target.value)}
+                rows={2}
+                placeholder={t('tools.area')}
+                className="w-full resize-none rounded-xl border border-ink-600 bg-ink-900 px-3.5 py-2.5 text-sm text-neutral-100 placeholder-neutral-500 outline-none focus:border-gold-500"
+              />
+              <button
+                type="button"
+                onClick={generateConsent}
+                className="w-full rounded-xl bg-moss-600 py-3 text-sm font-extrabold text-white"
+              >
+                {t('tools.generate')}
+              </button>
+            </div>
+          )}
+        </>
+      ) : (
+        docSection(
+          <div className="space-y-3">
+            <h2 className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-gold-400">
+              <ScrollText className="h-4 w-4" /> {t('tools.landownerForm')} {!toolsAllowed && <ProLockIcon />}
+            </h2>
+            <p className="text-xs text-neutral-400">{t('tools.landownerDesc')}</p>
+            <input
+              value={consentName}
+              onChange={(e) => setConsentName(e.target.value)}
+              placeholder={t('tools.fullName')}
+              className="w-full rounded-xl border border-ink-600 bg-ink-900 px-3.5 py-2.5 text-sm text-neutral-100 placeholder-neutral-500 outline-none focus:border-gold-500"
+            />
+            <textarea
+              value={consentArea}
+              onChange={(e) => setConsentArea(e.target.value)}
+              rows={2}
+              placeholder={t('tools.area')}
+              className="w-full resize-none rounded-xl border border-ink-600 bg-ink-900 px-3.5 py-2.5 text-sm text-neutral-100 placeholder-neutral-500 outline-none focus:border-gold-500"
+            />
+            <button
+              type="button"
+              onClick={generateConsent}
+              className="w-full rounded-xl bg-moss-600 py-3 text-sm font-extrabold text-white"
+            >
+              {t('tools.generate')}
+            </button>
+          </div>
+        )
       )}
 
       {/* Backup / restore — open to everyone */}
