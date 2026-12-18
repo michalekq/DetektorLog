@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Check, Gift, Loader2, RefreshCw, Sparkles, X } from 'lucide-react';
+import { Check, Gift, Loader2, Sparkles, X } from 'lucide-react';
 import { useLicense } from '@/lib/useLicense';
 import { useSettings } from '@/lib/i18n';
 import {
@@ -15,7 +15,7 @@ import { PlanTimer } from '@/components/TopBar';
 
 function TrialCard() {
   const { t, lang } = useSettings();
-  const { unlockPlan } = useLicense();
+  const { reloadPlan } = useLicense();
   const [cardOpen, setCardOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [msLeft, setMsLeft] = useState<number | null>(() => {
@@ -38,7 +38,7 @@ function TrialCard() {
     window.setTimeout(() => {
       setBusy(false);
       setCardOpen(false);
-      unlockPlan('proplus');
+      reloadPlan();
     }, 900);
   };
 
@@ -105,8 +105,7 @@ function TrialCard() {
 }
 
 export function PricingSheet() {
-  const { pricingOpen, closePricing, unlockPlan, resetPlan, renew, lockReason, plan, hasFeature } =
-    useLicense();
+  const { pricingOpen, closePricing, unlockPlan, lockReason, plan, hasFeature } = useLicense();
   const { t, lang } = useSettings();
   const [payPack, setPayPack] = useState<PlanId | null>(null);
   if (!pricingOpen) return null;
@@ -154,39 +153,6 @@ export function PricingSheet() {
             <PlanTimer />
           </div>
         )}
-
-        {/* Test panel for switching plans */}
-        <div className="mb-4 rounded-xl border border-ink-600 bg-ink-800 p-3">
-          <p className="text-xs font-bold uppercase tracking-wide text-neutral-300">
-            {t('price.testPanelTitle')}
-          </p>
-          <p className="mt-0.5 text-[11px] text-neutral-500">{t('price.testPanelDesc')}</p>
-          <div className="mt-2 grid grid-cols-4 gap-1.5">
-            {(['free', 'start', 'pro', 'proplus'] as PlanId[]).map((p) => (
-              <button
-                key={p}
-                type="button"
-                onClick={() => (p === 'free' ? resetPlan() : unlockPlan(p))}
-                className={`rounded-lg px-1 py-2 text-[11px] font-extrabold ${
-                  plan === p
-                    ? 'bg-gold-500 text-ink-950'
-                    : 'border border-ink-600 bg-ink-700 text-neutral-200'
-                }`}
-              >
-                {p === 'free' ? t('plan.free') : t(`plan.${p}.name`)}
-              </button>
-            ))}
-          </div>
-          {plan !== 'free' && (
-            <button
-              type="button"
-              onClick={() => renew(plan)}
-              className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-lg border border-gold-600/50 bg-ink-700 py-2 text-[11px] font-extrabold text-gold-300 transition active:scale-95"
-            >
-              <RefreshCw className="h-3 w-3" /> {t('plan.renewNow')}
-            </button>
-          )}
-        </div>
 
         {plan === 'free' && <TrialCard />}
 
