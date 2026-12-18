@@ -1,0 +1,199 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  @apply bg-ink-950 text-neutral-100 antialiased;
+  overscroll-behavior-y: none;
+}
+
+.leaflet-container {
+  background: #d4d7d0;
+  font-family: inherit;
+}
+
+.leaflet-popup-content-wrapper {
+  border-radius: 12px;
+}
+
+.leaflet-popup-content {
+  margin: 10px;
+  width: 180px !important;
+}
+
+.detektor-pin {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50% 50% 50% 4px;
+  transform: rotate(-45deg);
+  background: #d4af37;
+  border: 3px solid #0f1115;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.55);
+}
+
+.detektor-pin span {
+  transform: rotate(45deg);
+  font-size: 13px;
+  font-weight: 800;
+  color: #0f1115;
+}
+
+.detektor-pin.green {
+  background: #54a45f;
+}
+
+.gold-text {
+  background: linear-gradient(100deg, #b08d26 0%, #eed88a 45%, #d4af37 60%, #b08d26 100%);
+  background-size: 200% auto;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: shimmer 3.2s linear infinite;
+}
+
+@keyframes pulse-dot {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.animate-pulse-dot {
+  animation: pulse-dot 1s ease-in-out infinite;
+}
+
+/* Track path drawn on the map */
+.gps-track {
+  stroke: #d4af37;
+  stroke-width: 4;
+  stroke-opacity: 0.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  fill: none;
+}
+
+/* ── Night mode: deep red/black for dusk forest use ── */
+html.night-mode body {
+  background: #140404;
+}
+
+html.night-mode {
+  filter: none;
+}
+
+html.night-mode body .bg-ink-950 {
+  background-color: #140404 !important;
+}
+
+html.night-mode body .bg-ink-900,
+html.night-mode body .bg-ink-900\/95 {
+  background-color: #1a0505 !important;
+}
+
+html.night-mode body .bg-ink-800,
+html.night-mode body .bg-ink-800\/70 {
+  background-color: #240808 !important;
+}
+
+html.night-mode body .bg-ink-700 {
+  background-color: #300b0b !important;
+}
+
+html.night-mode body .bg-ink-600 {
+  background-color: #431010 !important;
+}
+
+html.night-mode body .border-ink-600,
+html.night-mode body .border-ink-600\/60 {
+  border-color: #4a1414 !important;
+}
+
+html.night-mode body .text-neutral-100,
+html.night-mode body .text-neutral-50 {
+  color: #ff6b5e !important;
+}
+
+html.night-mode body .text-neutral-200,
+html.night-mode body .text-neutral-300 {
+  color: #e0554a !important;
+}
+
+html.night-mode body .text-neutral-400,
+html.night-mode body .text-neutral-500 {
+  color: #a63a32 !important;
+}
+
+html.night-mode body .bg-gradient-to-r.from-gold-600 {
+  filter: sepia(1) hue-rotate(-30deg) saturate(2);
+}
+
+/* ── Colorful VDI slider ─────────────────────────────── */
+.vdi-slider-wrap {
+  position: relative;
+  height: 44px;
+  display: flex;
+  align-items: center;
+}
+
+.vdi-track {
+  position: relative;
+  width: 100%;
+  height: 14px;
+  border-radius: 999px;
+  background: linear-gradient(
+    90deg,
+    #6b7280 0%,
+    #9ca3af 15%,
+    #f59e0b 36%,
+    #d4af37 61%,
+    #10b981 86%,
+    #3b82f6 100%
+  );
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.6);
+}
+
+.vdi-thumb {
+  position: absolute;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: linear-gradient(145deg, #eed88a 0%, #d4af37 55%, #b08d26 100%);
+  border: 3px solid #0f1115;
+  box-shadow:
+    0 3px 10px rgba(0, 0, 0, 0.65),
+    0 0 0 2px rgba(212, 175, 55, 0.35);
+  pointer-events: none;
+  transition: left 0.05s linear;
+}
+
+.vdi-input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+/* ── Map image overlay ───────────────────────────────── */
+.map-overlay-layer {
+  border: 2px solid rgba(212, 175, 55, 0.8);
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.5);
+}
