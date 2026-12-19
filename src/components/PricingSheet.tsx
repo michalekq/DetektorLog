@@ -5,6 +5,7 @@ import { useSettings } from '@/lib/i18n';
 import {
   PLANS,
   TRIAL_DAYS,
+  loadStoredPlan,
   priceFor,
   startTrial,
   trialExpiry,
@@ -15,7 +16,7 @@ import { PlanTimer } from '@/components/TopBar';
 
 function TrialCard() {
   const { t, lang } = useSettings();
-  const { reloadPlan } = useLicense();
+  const { unlockPlan } = useLicense();
   const [cardOpen, setCardOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [msLeft, setMsLeft] = useState<number | null>(() => {
@@ -38,7 +39,7 @@ function TrialCard() {
     window.setTimeout(() => {
       setBusy(false);
       setCardOpen(false);
-      reloadPlan();
+      unlockPlan(loadStoredPlan());
     }, 900);
   };
 
